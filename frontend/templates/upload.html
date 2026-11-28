@@ -1,0 +1,1027 @@
+{% extends "base.html" %}
+
+{% block navbar_title %}School Year Data Management{% endblock %}
+{% block navbar_subtitle %}Upload individual CSV files, extract ZIP archives, and view directory structures.{% endblock %}
+
+{% block content %}
+    <div class="tabs-nav">
+        <button class="tab-btn active" id="uploadTabBtn0" onclick="switchUploadTab(0, this)">Upload Files</button>
+        <button class="tab-btn" id="uploadTabBtn1" onclick="switchUploadTab(1, this)">Upload ZIP</button>
+        <button class="tab-btn" id="uploadTabBtn2" onclick="switchUploadTab(2, this)">View Structure</button>
+        <button class="tab-btn" id="uploadTabBtn3" onclick="switchUploadTab(3, this)">ID Reference CSV</button>
+        <button class="tab-btn" id="uploadTabBtn4" onclick="switchUploadTab(4, this)">Subject Reference</button>
+        <button class="tab-btn" id="uploadTabBtn5" onclick="switchUploadTab(5, this)">File Manager</button>
+    </div>
+
+    <!-- TAB 1: UPLOAD INDIVIDUAL CSV FILES -->
+    <div class="tab-pane active" id="upTab0">
+        <div class="card">
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">School Year (e.g., SY 2024-2025)</label>
+                    <input type="text" id="upSy" class="form-control" placeholder="SY 2024-2025">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Semester</label>
+                    <select id="upSem" class="form-control">
+                        {% for sem in semesters %}
+                            <option value="{{ sem }}">{{ sem }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Department</label>
+                    <input type="text" id="upDept" class="form-control" placeholder="e.g., CBE, CCS, CJE, CTE, PSYCHOLOGY">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Specialization (Optional)</label>
+                    <input type="text" id="upSpec" class="form-control" placeholder="e.g., BSA, BSIT, BEED">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Choose CSV or Excel files (.csv, .xls, .xlsx, .xlsm) to upload</label>
+                <input
+                    type="file"
+                    id="upCsvFiles"
+                    class="form-control"
+                    accept=".csv,.xls,.xlsx,.xlsm"
+                    multiple
+                    onchange="handleUploadFilesSelection()"
+                >
+            </div>
+
+            <button type="button" class="btn btn-primary" id="uploadCsvBtn" onclick="uploadCsvFiles()" disabled>Upload Files</button>
+        </div>
+    </div>
+
+    <!-- TAB 2: UPLOAD ZIP ARCHIVE -->
+    <div class="tab-pane" id="upTab1">
+        <div class="card">
+            <div class="alert alert-info" style="margin-top:0;">
+                <strong>ZIP Structure Expected:</strong><br>
+                <code>.../School Year/Semester/Department/Specialization/*.(csv|xls|xlsx)</code><br>
+                Supported semesters: <strong>FIRST SEMESTER, SECOND SEMESTER, SUMMER</strong>. CSV and Excel (<code>.csv</code>, <code>.xls</code>, <code>.xlsx</code>, <code>.xlsm</code>) files will be imported.
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Upload ZIP file</label>
+                <input type="file" id="upZipFile" class="form-control" accept=".zip">
+            </div>
+
+            <button type="button" class="btn btn-primary" onclick="uploadZipArchive()">Extract and Upload</button>
+        </div>
+    </div>
+
+    <!-- TAB 3: VIEW & MANAGE STRUCTURE -->
+    <div class="tab-pane" id="upTab2">
+        <div class="card" style="margin-bottom: 18px;">
+            <h3 style="margin-bottom: 12px; font-size: 1.05rem;">Manage &amp; Delete Uploaded School Year Data</h3>
+            <div class="alert alert-info" style="margin-top: 0;">
+                Total Uploaded Data Files (.csv / .xls / .xlsx): <strong>{{ total_files }}</strong>
+            </div>
+
+            {% if year_stats %}
+                <h4 style="margin: 14px 0 10px 0; font-size: 0.95rem;">School Year Folders</h4>
+                <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px;">
+                    {% for ys in year_stats %}
+                        <div class="file-row" style="background: var(--c-23); border: 1px solid var(--c-36); border-radius: 10px;">
+                            <div>
+                                <strong>{{ ys.name }}</strong>
+                                <span style="color: var(--muted-text); font-size: 0.83rem; margin-left: 8px;">{{ ys.count }} data file(s)</span>
+                            </div>
+                            <button type="button" class="btn btn-danger btn-sm" onclick="deleteUploadedFolder('{{ ys.name }}')">
+                                Delete School Year
+                            </button>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <hr class="divider">
+
+                <h4 style="margin: 14px 0 10px 0; font-size: 0.95rem;">Browse &amp; Delete Specific Folders or Files</h4>
+                <div class="grid-4" style="margin-bottom: 12px;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label">School Year</label>
+                        <select id="mngSySelect" class="form-control" onchange="refreshManageUploadTree('sy')">
+                            {% for sy in school_years %}
+                                <option value="{{ sy }}">{{ sy }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label">Semester</label>
+                        <select id="mngSemSelect" class="form-control" onchange="refreshManageUploadTree('sem')">
+                            <option value="All">All Semesters</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label">Department</label>
+                        <select id="mngDeptSelect" class="form-control" onchange="refreshManageUploadTree('dept')">
+                            <option value="All">All Departments</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label">Specialization</label>
+                        <select id="mngSpecSelect" class="form-control" onchange="refreshManageUploadTree('spec')">
+                            <option value="All">All Specializations</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom: 10px;">
+                    <span id="mngFilesCountBadge" style="font-size: 0.84rem; color: var(--muted-text);">Loading files...</span>
+                    <button type="button" class="btn btn-danger btn-sm" id="mngDeleteFolderBtn" onclick="deleteSelectedUploadPath()">
+                        Delete Selected Folder Path
+                    </button>
+                </div>
+
+                <div id="mngUploadedFilesList" class="files-scroll-box" style="max-height: 280px; margin-bottom: 18px;"></div>
+            {% endif %}
+
+            <h4 style="margin: 14px 0 8px 0; font-size: 0.95rem;">Raw Directory Structure</h4>
+            <pre class="code-box">{{ structure | tojson(indent=2) }}</pre>
+        </div>
+    </div>
+
+    <!-- TAB 4: REFERENCE CSV FILE MANAGER -->
+    <div class="tab-pane" id="upTab3">
+        <div class="card">
+            <div class="alert alert-warning" style="margin-top:0;">
+                <strong>Protected Reference File:</strong> <em>{{ protected_file }}</em> cannot be modified, overwritten, or renamed.
+            </div>
+
+            <div class="grid-2">
+                <div>
+                    <h3 style="font-size: 1.05rem; margin-bottom: 12px;">Upload / Replace ID Reference CSV</h3>
+                    <div class="form-group">
+                        <label class="form-label">Select CSV File</label>
+                        <input type="file" id="refCsvFile" class="form-control" accept=".csv">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Action</label>
+                        <select id="refUploadAction" class="form-control" onchange="toggleRefUploadMode()">
+                            <option value="new">Upload as new file</option>
+                            <option value="replace">Replace existing file</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="refCustomNameGroup">
+                        <label class="form-label">Custom Filename (Optional)</label>
+                        <input type="text" id="refCustomName" class="form-control" placeholder="Leave blank to use original name">
+                    </div>
+                    <div class="form-group" id="refReplaceTargetGroup" style="display:none;">
+                        <label class="form-label">Target File to Overwrite</label>
+                        <select id="refExistingFile" class="form-control">
+                            {% for rf in id_ref_files %}
+                                <option value="{{ rf }}">{{ rf }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-primary" onclick="submitRefUpload()">Process Upload</button>
+                </div>
+
+                <div>
+                    <h3 style="font-size: 1.05rem; margin-bottom: 12px;">Rename Existing Reference File</h3>
+                    <div class="form-group">
+                        <label class="form-label">Select File to Rename</label>
+                        <select id="refRenameTarget" class="form-control">
+                            {% for rf in id_ref_files %}
+                                <option value="{{ rf }}">{{ rf }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">New Filename (.csv added automatically)</label>
+                        <input type="text" id="refNewFilename" class="form-control" placeholder="e.g., SY 2024-2025 Enrollees">
+                    </div>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-secondary" onclick="submitRefRename()">Rename File</button>
+                        <button type="button" class="btn btn-danger" onclick="submitRefDelete()">Delete Selected File</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 5: SUBJECT REFERENCE UPLOAD & MANAGER -->
+    <div class="tab-pane" id="upTab4">
+        <div class="card">
+            <div class="alert alert-info" style="margin-top:0;">
+                <strong>Subject Reference / Curriculum Files (<code>backend/data/raw/references/SUBJECT/</code>):</strong><br>
+                Upload missing curriculum prospectus files (<code>.csv</code>, <code>.xls</code>, <code>.xlsx</code>) with columns like <code>Subject Code</code> and <code>Subject Desc</code> (e.g., <em>BSIT 2021-2022.csv</em> or <em>PROSPECTUS BSIT-2018-2019.xlsx</em>).
+            </div>
+
+            <div class="grid-2">
+                <div>
+                    <h3 style="font-size: 1.05rem; margin-bottom: 12px;">Upload / Replace Subject Reference</h3>
+                    <div class="form-group">
+                        <label class="form-label">Select Subject Reference File (.csv, .xls, .xlsx)</label>
+                        <input
+                            type="file"
+                            id="subjRefFileInput"
+                            class="form-control"
+                            accept=".csv,.xls,.xlsx"
+                            onchange="document.getElementById('subjRefUploadBtn').disabled = !this.files.length"
+                        >
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Action</label>
+                        <select id="subjRefUploadAction" class="form-control" onchange="toggleSubjRefUploadMode()">
+                            <option value="new">Upload as new reference file</option>
+                            <option value="replace">Replace existing reference file</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="subjRefCustomNameGroup">
+                        <label class="form-label">Custom Filename (Optional, e.g., BSIT 2024-2025)</label>
+                        <input type="text" id="subjRefCustomName" class="form-control" placeholder="Leave blank to use original filename">
+                    </div>
+                    <div class="form-group" id="subjRefReplaceTargetGroup" style="display:none;">
+                        <label class="form-label">Target Subject Reference to Overwrite</label>
+                        <select id="subjRefExistingFile" class="form-control">
+                            {% for srf in subject_ref_files %}
+                                <option value="{{ srf }}">{{ srf }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-primary" id="subjRefUploadBtn" onclick="submitSubjectRefUpload()" disabled>
+                        Upload Subject Reference
+                    </button>
+                </div>
+
+                <div>
+                    <h3 style="font-size: 1.05rem; margin-bottom: 12px;">Rename or Delete Subject Reference</h3>
+                    <div class="form-group">
+                        <label class="form-label">Select Existing Subject Reference ({{ subject_ref_files | length }} files)</label>
+                        <select id="subjRefRenameTarget" class="form-control">
+                            {% for srf in subject_ref_files %}
+                                <option value="{{ srf }}">{{ srf }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">New Filename</label>
+                        <input type="text" id="subjRefNewFilename" class="form-control" placeholder="e.g., BSIT 2024-2025">
+                    </div>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-secondary" onclick="submitSubjectRefRename()">Rename File</button>
+                        <button type="button" class="btn btn-danger" onclick="submitSubjectRefDelete()">Delete Selected File</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 6: UNIFIED SYSTEM FILE MANAGER (RAW, PROCESSED, SUBJECT REF, ID REF, CUSTOMER) -->
+    <div class="tab-pane" id="upTab5">
+        <div class="grid-4" style="margin-bottom: 16px;">
+            <div class="metric-card">
+                <div class="metric-label">Raw School Year Files</div>
+                <div class="metric-value" id="fmCountRawSy">0</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Subject References</div>
+                <div class="metric-value" id="fmCountSubjRef">0</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">ID Reference CSVs</div>
+                <div class="metric-value" id="fmCountIdRef">0</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Processed Output Files</div>
+                <div class="metric-value" id="fmCountProcessed">0</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom: 14px;">
+                <div>
+                    <h3 style="font-size: 1.05rem; margin-bottom: 2px;">System File Manager</h3>
+                    <p style="font-size: 0.8rem; color: var(--muted-text); margin: 0;">
+                        Browse, preview, download, and manage all Raw School Year data, Processed outputs, Subject References, and ID Reference CSVs.
+                    </p>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="switchUploadTab(0)">+ Upload Raw SY File</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="switchUploadTab(4)">+ Upload Subject Reference</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="switchUploadTab(3)">+ Upload ID Reference</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="loadSystemFileManager()">Refresh</button>
+                </div>
+            </div>
+
+            <div class="grid-2" style="margin-bottom: 14px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="fmCategoryFilter">Data Category</label>
+                    <select id="fmCategoryFilter" class="form-control" onchange="renderFileManagerTable()">
+                        <option value="ALL">All System Data Files</option>
+                        <option value="raw_sy">Raw School Year Data (raw/school_years/)</option>
+                        <option value="subject_ref">Subject References (raw/references/SUBJECT/)</option>
+                        <option value="id_ref">ID Reference CSVs (raw/references/ID_NUMBER/)</option>
+                        <option value="processed">Processed Outputs (processed/)</option>
+                        <option value="customer">Customer / Other Raw (raw/customer/)</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="fmSearchInput">Search Files</label>
+                    <input
+                        type="text"
+                        id="fmSearchInput"
+                        class="form-control"
+                        placeholder="Search by filename, school year, course, or path..."
+                        oninput="renderFileManagerTable()"
+                    >
+                </div>
+            </div>
+
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 8px;">
+                <span id="fmShowingCount" style="font-size: 0.8rem; color: var(--muted-text);">Loading files...</span>
+            </div>
+
+            <div class="table-wrap" style="max-height: 480px;">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>File Path / Name</th>
+                            <th>Size</th>
+                            <th>Last Modified</th>
+                            <th style="text-align:right;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="fmTableBody">
+                        <tr>
+                            <td colspan="5" style="text-align:center; padding: 24px; color: var(--muted-text);">
+                                Loading system files...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- FILE MANAGER PREVIEW MODAL -->
+    <div class="modal-backdrop" id="fmPreviewModal" onclick="if (event.target === this) this.classList.remove('open')">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="fmPreviewTitle">File Preview</h3>
+                <button class="modal-close" onclick="document.getElementById('fmPreviewModal').classList.remove('open')">&times;</button>
+            </div>
+            <div class="modal-body-scroll">
+                <div class="table-wrap" id="fmPreviewTableWrap"></div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function switchUploadTab(idx, btnEl) {
+        document.querySelectorAll('.tab-pane').forEach((p, i) => {
+            p.classList.toggle('active', i === idx);
+        });
+        document.querySelectorAll('.tab-btn').forEach((b, i) => {
+            b.classList.toggle('active', i === idx);
+        });
+        if (btnEl) btnEl.classList.add('active');
+        if (idx === 5) {
+            loadSystemFileManager();
+        }
+    }
+
+    function parseMetadataFromFilenameClient(namesStr) {
+        const up = namesStr.toUpperCase();
+        const result = { school_year: '', semester: '', department: '', specialization: '' };
+
+        // 1. School Year (e.g. SY2025-2026 or SY 2025-2026 -> SY 2025-2026)
+        const syMatch = up.match(/(?:SY|AY)?\s*(20\d{2})\s*[-–]\s*(20\d{2})/);
+        if (syMatch) {
+            result.school_year = `SY ${syMatch[1]}-${syMatch[2]}`;
+        }
+
+        // 2. Semester
+        if (/\b(SECOND\s*SEM|2ND\s*SEM|SECOND\s*SEMESTER)\b/.test(up)) {
+            result.semester = 'SECOND SEMESTER';
+        } else if (/\b(FIRST\s*SEM|1ST\s*SEM|FIRST\s*SEMESTER)\b/.test(up)) {
+            result.semester = 'FIRST SEMESTER';
+        } else if (/\bSUMMER\b/.test(up)) {
+            result.semester = 'SUMMER';
+        }
+
+        // 3. Course & Department
+        const courseRules = [
+            { test: /BSBA.*FM/, dept: 'CBE', spec: 'BSBA-FM' },
+            { test: /\bBSACT\b/, dept: 'CBE', spec: 'BSACT' },
+            { test: /\bBSA\b/, dept: 'CBE', spec: 'BSA' },
+            { test: /BSHM.*FB/, dept: 'CBE', spec: 'BSHM-FB' },
+            { test: /\bBSHM\b/, dept: 'CBE', spec: 'BSHM' },
+            { test: /\bBSTM\b/, dept: 'CBE', spec: 'BSTM' },
+            { test: /\bBSBM\b/, dept: 'CBE', spec: 'BSBM' },
+            { test: /BSED.*(ENG|ENLISH)/, dept: 'CTE', spec: 'BSED-ENGLISH' },
+            { test: /BSED.*FIL/, dept: 'CTE', spec: 'BSED-FILIPINO' },
+            { test: /BSED.*MATH/, dept: 'CTE', spec: 'BSED-MATHEMATICS' },
+            { test: /BSED.*SCI/, dept: 'CTE', spec: 'BSED-SCIENCE' },
+            { test: /BSED.*(SOC|STUD)/, dept: 'CTE', spec: 'BSED-SOCSTUD' },
+            { test: /\bBEED\b/, dept: 'CTE', spec: 'BEED' },
+            { test: /MAED.*EM/, dept: 'CTE', spec: 'MAEd-EM' },
+            { test: /MAED.*MATH/, dept: 'CTE', spec: 'MAEd-Math' },
+            { test: /\b(BSCRIM|CRIM)\b/, dept: 'CJE', spec: 'BSCRIM' },
+            { test: /\bBSIT\b/, dept: 'CCS', spec: 'BSIT' },
+            { test: /PSYCH/, dept: 'PSYCHOLOGY', spec: 'Psychology' }
+        ];
+
+        for (const rule of courseRules) {
+            if (rule.test.test(up)) {
+                result.department = rule.dept;
+                result.specialization = rule.spec;
+                break;
+            }
+        }
+
+        if (!result.department) {
+            for (const d of ['CCS', 'CBE', 'CTE', 'CJE', 'PSYCHOLOGY']) {
+                if (new RegExp(`\\b${d}\\b`).test(up)) {
+                    result.department = d;
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
+    async function handleUploadFilesSelection() {
+        const fileInput = document.getElementById('upCsvFiles');
+        const uploadBtn = document.getElementById('uploadCsvBtn');
+        const files = fileInput?.files || [];
+
+        // Enable button only when at least one file is attached
+        uploadBtn.disabled = files.length === 0;
+        if (files.length === 0) return;
+
+        const allNames = Array.from(files).map(f => f.name).join(' ');
+        const clientDetected = parseMetadataFromFilenameClient(allNames);
+
+        const syInput = document.getElementById('upSy');
+        const semSelect = document.getElementById('upSem');
+        const deptInput = document.getElementById('upDept');
+        const specInput = document.getElementById('upSpec');
+
+        if (clientDetected.school_year) { syInput.value = clientDetected.school_year; clearFieldHighlight(syInput); }
+        if (clientDetected.semester) { semSelect.value = clientDetected.semester; clearFieldHighlight(semSelect); }
+        if (clientDetected.department) { deptInput.value = clientDetected.department; clearFieldHighlight(deptInput); }
+        if (clientDetected.specialization) { specInput.value = clientDetected.specialization; clearFieldHighlight(specInput); }
+
+        // Also inspect the first attached file on the server (sheet names & header rows)
+        // in case Department/Course or School Year is inside the workbook rather than the filename
+        try {
+            const fd = new FormData();
+            fd.append('file', files[0]);
+            const res = await fetch('/api/detect_upload_metadata', { method: 'POST', body: fd });
+            const serverDetected = await res.json();
+
+            if (!clientDetected.school_year && serverDetected.school_year) {
+                syInput.value = serverDetected.school_year;
+                clearFieldHighlight(syInput);
+            }
+            if (!clientDetected.semester && serverDetected.semester) {
+                semSelect.value = serverDetected.semester;
+                clearFieldHighlight(semSelect);
+            }
+            if (!clientDetected.department && serverDetected.department) {
+                deptInput.value = serverDetected.department;
+                clearFieldHighlight(deptInput);
+            }
+            if (!clientDetected.specialization && serverDetected.specialization) {
+                specInput.value = serverDetected.specialization;
+                clearFieldHighlight(specInput);
+            }
+        } catch (err) {
+            // Client-side detection already applied
+        }
+    }
+
+    function clearFieldHighlight(el) {
+        if (el) el.classList.remove('field-invalid-highlight');
+    }
+
+    ['upSy', 'upSem', 'upDept', 'upSpec', 'upCsvFiles'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('input', () => clearFieldHighlight(el));
+            el.addEventListener('change', () => clearFieldHighlight(el));
+        }
+    });
+
+    function highlightMissingFields(fieldIds) {
+        let firstEl = null;
+        fieldIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.classList.remove('field-invalid-highlight');
+                // Force reflow so shake animation replays on repeated clicks
+                void el.offsetWidth;
+                el.classList.add('field-invalid-highlight');
+                if (!firstEl) firstEl = el;
+            }
+        });
+        if (firstEl) firstEl.focus();
+    }
+
+    async function uploadCsvFiles() {
+        const syEl = document.getElementById('upSy');
+        const semEl = document.getElementById('upSem');
+        const deptEl = document.getElementById('upDept');
+        const specEl = document.getElementById('upSpec');
+        const filesEl = document.getElementById('upCsvFiles');
+
+        const sy = syEl.value.trim();
+        const sem = semEl.value;
+        const dept = deptEl.value.trim();
+        const spec = specEl.value.trim();
+        const files = filesEl.files;
+
+        const missingIds = [];
+        const missingLabels = [];
+        if (!sy) { missingIds.push('upSy'); missingLabels.push('School Year'); }
+        if (!sem) { missingIds.push('upSem'); missingLabels.push('Semester'); }
+        if (!dept) { missingIds.push('upDept'); missingLabels.push('Department'); }
+        if (files.length === 0) { missingIds.push('upCsvFiles'); missingLabels.push('Data File(s)'); }
+
+        if (missingIds.length > 0) {
+            highlightMissingFields(missingIds);
+            showToast(`Please fill in the highlighted required field(s): ${missingLabels.join(', ')}.`, 'warning');
+            return;
+        }
+
+        const fd = new FormData();
+        fd.append('school_year', sy);
+        fd.append('semester', sem);
+        fd.append('department', dept);
+        fd.append('specialization', spec);
+        for (const f of files) fd.append('files', f);
+
+        showToast('Uploading data files...', 'loading', 0);
+
+        const res = await fetch('/api/upload_csv', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.error) {
+            showToast(data.error, 'error');
+        } else {
+            showToast(`Successfully uploaded ${data.saved_files.length} file(s) to ${data.target_path}`, 'success');
+        }
+    }
+
+    async function uploadZipArchive() {
+        const zipInput = document.getElementById('upZipFile');
+        if (!zipInput.files.length) {
+            showToast('Please select a ZIP archive.', 'warning');
+            return;
+        }
+
+        const fd = new FormData();
+        fd.append('zip_file', zipInput.files[0]);
+
+        showToast('Extracting and importing ZIP archive...', 'loading', 0);
+
+        const res = await fetch('/api/upload_zip', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.error) {
+            showToast(data.error, 'error');
+        } else {
+            showToast(`Successfully imported ${data.copied_count} CSV file(s) from ZIP archive.`, 'success');
+        }
+    }
+
+    function toggleRefUploadMode() {
+        const mode = document.getElementById('refUploadAction').value;
+        document.getElementById('refCustomNameGroup').style.display = mode === 'new' ? 'block' : 'none';
+        document.getElementById('refReplaceTargetGroup').style.display = mode === 'replace' ? 'block' : 'none';
+    }
+
+    async function submitRefUpload() {
+        const fileIn = document.getElementById('refCsvFile');
+        if (!fileIn.files.length) {
+            showToast('Please select a CSV file.', 'warning');
+            return;
+        }
+        const fd = new FormData();
+        fd.append('action_type', 'upload');
+        fd.append('csv_file', fileIn.files[0]);
+        fd.append('upload_action', document.getElementById('refUploadAction').value);
+        fd.append('custom_name', document.getElementById('refCustomName').value);
+        fd.append('existing_file', document.getElementById('refExistingFile')?.value || '');
+
+        showToast('Uploading reference CSV...', 'loading', 0);
+        const res = await fetch('/api/manage_reference', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.error) {
+            showToast(data.error, 'error');
+        } else {
+            showToast(data.message, 'success');
+        }
+    }
+
+    async function submitRefRename() {
+        const target = document.getElementById('refRenameTarget')?.value;
+        const newName = document.getElementById('refNewFilename').value.trim();
+        if (!target || !newName) {
+            showToast('Please select a file and enter a new filename.', 'warning');
+            return;
+        }
+        const fd = new FormData();
+        fd.append('action_type', 'rename');
+        fd.append('rename_target', target);
+        fd.append('new_filename', newName);
+
+        const res = await fetch('/api/manage_reference', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.error) {
+            showToast(data.error, 'error');
+        } else {
+            showToast(data.message, 'success');
+            setTimeout(() => window.location.reload(), 900);
+        }
+    }
+
+    async function submitRefDelete() {
+        const target = document.getElementById('refRenameTarget')?.value;
+        if (!target) {
+            showToast('Please select a reference file to delete.', 'warning');
+            return;
+        }
+        if (!confirm(`Are you sure you want to delete reference file "${target}"?`)) return;
+
+        const fd = new FormData();
+        fd.append('action_type', 'delete');
+        fd.append('delete_target', target);
+
+        const res = await fetch('/api/manage_reference', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.error) {
+            showToast(data.error, 'error');
+        } else {
+            showToast(data.message, 'success');
+            setTimeout(() => window.location.reload(), 700);
+        }
+    }
+
+    async function refreshManageUploadTree(level) {
+        const syEl = document.getElementById('mngSySelect');
+        if (!syEl) return;
+        const sy = syEl.value || '';
+        let sem = document.getElementById('mngSemSelect')?.value || 'All';
+        let dept = document.getElementById('mngDeptSelect')?.value || 'All';
+        let spec = document.getElementById('mngSpecSelect')?.value || 'All';
+
+        if (level === 'sy') { sem = 'All'; dept = 'All'; spec = 'All'; }
+        if (level === 'sem') { dept = 'All'; spec = 'All'; }
+        if (level === 'dept') { spec = 'All'; }
+
+        const params = new URLSearchParams({ school_year: sy, semester: sem, department: dept, specialization: spec });
+        const res = await fetch(`/api/scan_tree?${params}`);
+        const data = await res.json();
+
+        const semSel = document.getElementById('mngSemSelect');
+        semSel.innerHTML = '<option value="All">All Semesters</option>' +
+            (data.semesters || []).map(s => `<option value="${s}" ${s === sem ? 'selected' : ''}>${s}</option>`).join('');
+
+        const deptSel = document.getElementById('mngDeptSelect');
+        deptSel.innerHTML = '<option value="All">All Departments</option>' +
+            (data.departments || []).map(d => `<option value="${d}" ${d === dept ? 'selected' : ''}>${d}</option>`).join('');
+
+        const specSel = document.getElementById('mngSpecSelect');
+        specSel.innerHTML = '<option value="All">All Specializations</option>' +
+            (data.specializations || []).map(sp => `<option value="${sp}" ${sp === spec ? 'selected' : ''}>${sp}</option>`).join('');
+
+        const files = data.files || [];
+        const badge = document.getElementById('mngFilesCountBadge');
+        if (badge) badge.textContent = `Showing ${files.length} uploaded file(s) in selected path`;
+
+        const listBox = document.getElementById('mngUploadedFilesList');
+        if (listBox) {
+            if (files.length === 0) {
+                listBox.innerHTML = '<p style="padding: 12px; color: var(--muted-text); font-size: 0.85rem;">No uploaded files in this path.</p>';
+            } else {
+                listBox.innerHTML = files.map(f => {
+                    const safeRel = f.rel_path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                    return `
+                        <div class="file-row">
+                            <div class="file-row-name">${f.rel_path}</div>
+                            <div class="file-row-actions">
+                                <button type="button" class="btn btn-danger btn-sm" onclick="deleteSingleUploadedFile('${safeRel}')">
+                                    Delete
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+    }
+
+    async function deleteUploadedFolder(syName) {
+        if (!confirm(`Are you sure you want to permanently delete the entire School Year folder "${syName}" and all its uploaded files?`)) {
+            return;
+        }
+        try {
+            const res = await fetch('/api/delete_uploaded_data', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ school_year: syName })
+            });
+            if (!res.ok && res.status === 404) {
+                showToast('Please restart the Python server (Ctrl+C then python app.py) so new delete routes take effect.', 'warning');
+                return;
+            }
+            const data = await res.json();
+            if (data.error) {
+                showToast(data.error, 'error');
+            } else {
+                showToast(data.message, 'success');
+                setTimeout(() => window.location.reload(), 650);
+            }
+        } catch (err) {
+            showToast(`Delete failed: ${err.message}. Try restarting python app.py.`, 'error');
+        }
+    }
+
+    async function deleteSelectedUploadPath() {
+        const sy = document.getElementById('mngSySelect')?.value || '';
+        const sem = document.getElementById('mngSemSelect')?.value || 'All';
+        const dept = document.getElementById('mngDeptSelect')?.value || 'All';
+        const spec = document.getElementById('mngSpecSelect')?.value || 'All';
+        if (!sy) return;
+
+        const parts = [sy];
+        if (sem !== 'All') parts.push(sem);
+        if (dept !== 'All') parts.push(dept);
+        if (spec !== 'All' && spec !== dept) parts.push(spec);
+        const pathLabel = parts.join(' / ');
+
+        if (!confirm(`Are you sure you want to permanently delete "${pathLabel}" and all files inside it?`)) {
+            return;
+        }
+        try {
+            const res = await fetch('/api/delete_uploaded_data', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ school_year: sy, semester: sem, department: dept, specialization: spec })
+            });
+            const data = await res.json();
+            if (data.error) {
+                showToast(data.error, 'error');
+            } else {
+                showToast(data.message, 'success');
+                setTimeout(() => window.location.reload(), 650);
+            }
+        } catch (err) {
+            showToast(`Delete failed: ${err.message}. Try restarting python app.py.`, 'error');
+        }
+    }
+
+    async function deleteSingleUploadedFile(relPath) {
+        if (!confirm(`Delete uploaded file "${relPath}"?`)) return;
+        try {
+            const res = await fetch('/api/delete_uploaded_data', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ rel_path: relPath })
+            });
+            const data = await res.json();
+            if (data.error) {
+                showToast(data.error, 'error');
+            } else {
+                showToast(data.message, 'success');
+                refreshManageUploadTree();
+            }
+        } catch (err) {
+            showToast(`Delete failed: ${err.message}. Try restarting python app.py.`, 'error');
+        }
+    }
+
+    if (document.getElementById('mngSySelect')) {
+        refreshManageUploadTree('sy');
+    }
+
+    // -------------------------------------------------------------------------
+    // SUBJECT REFERENCE TAB FUNCTIONS
+    // -------------------------------------------------------------------------
+    function toggleSubjRefUploadMode() {
+        const mode = document.getElementById('subjRefUploadAction').value;
+        document.getElementById('subjRefCustomNameGroup').style.display = mode === 'new' ? 'block' : 'none';
+        document.getElementById('subjRefReplaceTargetGroup').style.display = mode === 'replace' ? 'block' : 'none';
+    }
+
+    async function submitSubjectRefUpload() {
+        const fileIn = document.getElementById('subjRefFileInput');
+        if (!fileIn.files.length) {
+            showToast('Please select a Subject Reference file (.csv, .xls, or .xlsx).', 'warning');
+            return;
+        }
+        const fd = new FormData();
+        fd.append('ref_category', 'subject');
+        fd.append('action_type', 'upload');
+        fd.append('csv_file', fileIn.files[0]);
+        fd.append('upload_action', document.getElementById('subjRefUploadAction').value);
+        fd.append('custom_name', document.getElementById('subjRefCustomName').value);
+        fd.append('existing_file', document.getElementById('subjRefExistingFile')?.value || '');
+
+        showToast('Uploading Subject Reference file...', 'loading', 0);
+        const res = await fetch('/api/manage_reference', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.error) {
+            showToast(data.error, 'error');
+        } else {
+            showToast(data.message, 'success');
+            setTimeout(() => window.location.reload(), 800);
+        }
+    }
+
+    async function submitSubjectRefRename() {
+        const target = document.getElementById('subjRefRenameTarget')?.value;
+        const newName = document.getElementById('subjRefNewFilename').value.trim();
+        if (!target || !newName) {
+            showToast('Please select a Subject Reference file and enter a new filename.', 'warning');
+            return;
+        }
+        const fd = new FormData();
+        fd.append('ref_category', 'subject');
+        fd.append('action_type', 'rename');
+        fd.append('rename_target', target);
+        fd.append('new_filename', newName);
+
+        const res = await fetch('/api/manage_reference', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.error) {
+            showToast(data.error, 'error');
+        } else {
+            showToast(data.message, 'success');
+            setTimeout(() => window.location.reload(), 800);
+        }
+    }
+
+    async function submitSubjectRefDelete() {
+        const target = document.getElementById('subjRefRenameTarget')?.value;
+        if (!target) {
+            showToast('Please select a Subject Reference file to delete.', 'warning');
+            return;
+        }
+        if (!confirm(`Are you sure you want to delete Subject Reference file "${target}"?`)) return;
+
+        const fd = new FormData();
+        fd.append('ref_category', 'subject');
+        fd.append('action_type', 'delete');
+        fd.append('delete_target', target);
+
+        const res = await fetch('/api/manage_reference', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.error) {
+            showToast(data.error, 'error');
+        } else {
+            showToast(data.message, 'success');
+            setTimeout(() => window.location.reload(), 700);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // UNIFIED SYSTEM FILE MANAGER TAB FUNCTIONS
+    // -------------------------------------------------------------------------
+    let allFileManagerItems = [];
+
+    function escapeFmHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    async function loadSystemFileManager() {
+        try {
+            const res = await fetch('/api/file_manager_list');
+            const data = await res.json();
+            if (data.counts) {
+                document.getElementById('fmCountRawSy').textContent = data.counts.raw_sy || 0;
+                document.getElementById('fmCountSubjRef').textContent = data.counts.subject_ref || 0;
+                document.getElementById('fmCountIdRef').textContent = data.counts.id_ref || 0;
+                document.getElementById('fmCountProcessed').textContent = data.counts.processed || 0;
+            }
+            allFileManagerItems = data.files || [];
+            renderFileManagerTable();
+        } catch (err) {
+            showToast(`Failed to load File Manager: ${err.message}`, 'error');
+        }
+    }
+
+    function renderFileManagerTable() {
+        const catFilter = document.getElementById('fmCategoryFilter')?.value || 'ALL';
+        const q = (document.getElementById('fmSearchInput')?.value || '').trim().toLowerCase();
+        const tbody = document.getElementById('fmTableBody');
+        if (!tbody) return;
+
+        const filtered = allFileManagerItems.filter(item => {
+            if (catFilter !== 'ALL' && item.category !== catFilter) return false;
+            if (q && !item.rel_path.toLowerCase().includes(q) && !item.category_label.toLowerCase().includes(q)) {
+                return false;
+            }
+            return true;
+        });
+
+        const countEl = document.getElementById('fmShowingCount');
+        if (countEl) {
+            countEl.textContent = `Showing ${filtered.length} of ${allFileManagerItems.length} total system file(s)`;
+        }
+
+        if (filtered.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5" style="text-align:center; padding: 24px; color: var(--muted-text);">
+                        No files match the current filter.
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        const badgeClassMap = {
+            raw_sy: 'log-cat-upload',
+            subject_ref: 'log-cat-account',
+            id_ref: 'log-cat-auth',
+            processed: 'log-cat-download',
+            customer: 'log-cat-etl'
+        };
+
+        tbody.innerHTML = filtered.slice(0, 300).map(item => {
+            const safeCat = escapeFmHtml(item.category);
+            const safeRelJs = item.rel_path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const dlUrl = `/download/file_manager?category=${encodeURIComponent(item.category)}&rel_path=${encodeURIComponent(item.rel_path)}`;
+            const badgeCls = badgeClassMap[item.category] || '';
+            return `
+                <tr>
+                    <td>
+                        <span class="log-badge ${badgeCls}">${escapeFmHtml(item.category_label)}</span>
+                    </td>
+                    <td style="white-space: normal; word-break: break-all; min-width: 220px;">
+                        <strong>${escapeFmHtml(item.name)}</strong><br>
+                        <span style="font-size: 0.74rem; color: var(--muted-text);">${escapeFmHtml(item.rel_path)}</span>
+                    </td>
+                    <td style="color: var(--muted-text);">${item.size_kb} KB</td>
+                    <td style="color: var(--muted-text); font-family: Consolas, monospace; font-size: 0.78rem;">${escapeFmHtml(item.modified)}</td>
+                    <td style="text-align: right;">
+                        <div style="display:inline-flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+                            ${item.can_preview ? `<button type="button" class="btn btn-secondary btn-sm" onclick="previewFileManagerItem('${safeCat}', '${safeRelJs}')">Preview</button>` : ''}
+                            <a href="${dlUrl}" class="btn btn-secondary btn-sm">Download</a>
+                            ${item.protected
+                                ? `<span class="gh-item-badge" title="Protected system reference">Protected</span>`
+                                : `<button type="button" class="btn btn-danger btn-sm" onclick="deleteFileManagerItem('${safeCat}', '${safeRelJs}')">Delete</button>`
+                            }
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    async function previewFileManagerItem(category, relPath) {
+        try {
+            const params = new URLSearchParams({ category, rel_path: relPath });
+            const res = await fetch(`/api/file_manager_preview?${params}`);
+            const data = await res.json();
+            if (data.error) {
+                showToast(data.error, 'error');
+                return;
+            }
+            document.getElementById('fmPreviewTitle').textContent = `Preview: ${data.filename}`;
+            let html = '<table class="data-table"><thead><tr>' +
+                data.columns.map(c => `<th>${escapeFmHtml(c)}</th>`).join('') + '</tr></thead><tbody>';
+            data.rows.forEach(r => {
+                html += '<tr>' + r.map(cell => `<td>${escapeFmHtml(cell)}</td>`).join('') + '</tr>';
+            });
+            html += '</tbody></table>';
+            document.getElementById('fmPreviewTableWrap').innerHTML = html;
+            document.getElementById('fmPreviewModal').classList.add('open');
+        } catch (err) {
+            showToast(`Preview error: ${err.message}`, 'error');
+        }
+    }
+
+    async function deleteFileManagerItem(category, relPath) {
+        if (!confirm(`Are you sure you want to permanently delete "${relPath}"?`)) return;
+        try {
+            const res = await fetch('/api/file_manager_delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ category, rel_path: relPath })
+            });
+            const data = await res.json();
+            if (data.error) {
+                showToast(data.error, 'error');
+            } else {
+                showToast(data.message, 'success');
+                loadSystemFileManager();
+            }
+        } catch (err) {
+            showToast(`Delete error: ${err.message}`, 'error');
+        }
+    }
+</script>
+{% endblock %}

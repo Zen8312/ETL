@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="author" content="Zino">
+    <title>SKWELA - Student Data Processing</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/dota_logo.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="app-shell">
+        <!-- MOBILE SIDEBAR BACKDROP OVERLAY -->
+        <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar()" aria-hidden="true"></div>
+
+        <!-- CURVED CUTOUT SIDEBAR (EXPANDABLE + COLLAPSIBLE MINI STRIP) -->
+        <aside class="sidebar" id="appSidebar">
+            <!-- TOP LOGO & [|<] COLLAPSE TOGGLE BUTTON (HIGHLIGHT 1) -->
+            <div class="sidebar-brand-row">
+                <div class="brand-left-group" onclick="toggleSidebarCollapse()" title="SKWELA">
+                    <div class="brand-logo-orb">
+                        <img
+                            src="{{ url_for('static', filename='images/dota_logo.png') }}"
+                            alt="SKWELA Logo"
+                            class="brand-logo-img"
+                        >
+                    </div>
+                    <div class="brand-text-wrap">
+                        <div class="branding-title">SKWELA</div>
+                    </div>
+                </div>
+
+                <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" onclick="toggleSidebarCollapse()" title="Toggle Sidebar">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="18" height="18" rx="5" ry="5"></rect>
+                        <line x1="9" y1="3" x2="9" y2="21"></line>
+                        <polyline class="collapse-chevron" points="15 9 12 12 15 15"></polyline>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- CURVED CUTOUT NAVIGATION -->
+            <nav class="sidebar-nav">
+                <a href="{{ url_for('dashboard') }}"
+                   class="nav-link accent-orange {% if active_page == 'dashboard' %}active{% endif %}"
+                   title="System Dashboard">
+                    <span class="nav-icon-circle">
+                        <!-- Home / Dashboard Outline Icon -->
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/>
+                        </svg>
+                    </span>
+                    <span class="nav-label">DASHBOARD</span>
+                </a>
+
+                <a href="{{ url_for('subject_matcher') }}"
+                   class="nav-link accent-red {% if active_page == 'subjects' %}active{% endif %}"
+                   title="Subject Matcher ETL">
+                    <span class="nav-icon-circle">
+                        <!-- Subject Matcher / Layers Outline Icon -->
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                            <polyline points="2 17 12 22 22 17"/>
+                            <polyline points="2 12 12 17 22 12"/>
+                        </svg>
+                    </span>
+                    <span class="nav-label">SUBJECT MATCHER</span>
+                </a>
+
+                <a href="{{ url_for('legacy_matcher') }}"
+                   class="nav-link accent-green {% if active_page == 'legacy' %}active{% endif %}"
+                   title="XIX CSV Converter">
+                    <span class="nav-icon-circle">
+                        <!-- Analytics / XIX CSV Converter Outline Icon -->
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="20" x2="18" y2="10"/>
+                            <line x1="12" y1="20" x2="12" y2="4"/>
+                            <line x1="6" y1="20" x2="6" y2="14"/>
+                            <line x1="3" y1="20" x2="21" y2="20"/>
+                        </svg>
+                    </span>
+                    <span class="nav-label">XIX CSV Converter</span>
+                </a>
+
+                <a href="{{ url_for('upload_data') }}"
+                   class="nav-link accent-purple {% if active_page in ['upload', 'upload_data'] %}active{% endif %}"
+                   title="Upload File">
+                    <span class="nav-icon-circle">
+                        <!-- Upload Folder Outline Icon -->
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                            <line x1="12" y1="11" x2="12" y2="17"/>
+                            <polyline points="9 14 12 11 15 14"/>
+                        </svg>
+                    </span>
+                    <span class="nav-label">UPLOAD FILE</span>
+                </a>
+
+                <a href="{{ url_for('downloads') }}"
+                   class="nav-link accent-blue {% if active_page in ['downloads', 'get_downloads'] %}active{% endif %}"
+                   title="Downloads & History">
+                    <span class="nav-icon-circle">
+                        <!-- Downloads Outline Icon -->
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                    </span>
+                    <span class="nav-label">DOWNLOADS</span>
+                </a>
+
+                {% if (session.get('last_name') or '') | lower == 'ortega' %}
+                <a href="{{ url_for('paper_trail_logs') }}"
+                   class="nav-link accent-teal {% if active_page == 'logs' %}active{% endif %}"
+                   title="System Paper Trail & Logs">
+                    <span class="nav-icon-circle">
+                        <!-- Paper Trail / Audit Log Icon -->
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                            <polyline points="14 2 14 8 20 8"/>
+                            <line x1="16" y1="13" x2="8" y2="13"/>
+                            <line x1="16" y1="17" x2="8" y2="17"/>
+                            <polyline points="10 9 9 9 8 9"/>
+                        </svg>
+                    </span>
+                    <span class="nav-label">PAPER TRAIL</span>
+                </a>
+                {% endif %}
+            </nav>
+
+            <!-- PINNED SIDEBAR BOTTOM: BOOST CARD -->
+            {% set fname = session.get('first_name', 'User') %}
+            {% set lname = session.get('last_name', '') %}
+            {% set nname = session.get('nickname', fname) %}
+            {% set motto = session.get('motto') or 'Interns 2026 • Batch II' %}
+            {% set status_emoji = session.get('status_emoji') or '🔥' %}
+            {% set status_anim = session.get('status_animation') or 'samurai' %}
+            {% set school = session.get('school', 'CRMC') %}
+            {% set course = session.get('course', 'BSIT') %}
+            {% set initial = (nname or fname or 'U')[0] | upper %}
+            {% set display_name = fname ~ (' ' ~ lname[0] ~ '.' if lname else '') %}
+
+            <div class="sidebar-bottom-stack">
+                <a href="javascript:void(0)" onclick="openNoticeModal()" class="sidebar-boost-card" title="System Notice">
+                    <!-- LEFT LIGHT CREST PANEL WITH CURVED METALLIC/CRIMSON ARC & POINTER -->
+                    <div class="notice-left-panel">
+                        <span class="notice-micro-brand">S K W E L A</span>
+                        <div class="notice-main-heading">NOTICE</div>
+                        <div class="notice-sub-line">
+                            <span>ETL SYSTEM</span>
+                        </div>
+                        <span class="notice-micro-foot">DEV • ZINO</span>
+                    </div>
+
+                    <!-- CENTER CURVED ARC DIVIDER WITH DIAMOND POINTER (SVG) -->
+                    <svg class="notice-arc-svg" viewBox="0 0 44 130" preserveAspectRatio="none">
+                        <defs>
+                            <linearGradient id="dotaArcGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#7f1d1d"/>
+                                <stop offset="50%" stop-color="#ef4444"/>
+                                <stop offset="100%" stop-color="#7f1d1d"/>
+                            </linearGradient>
+                        </defs>
+                        <!-- Light fill left of the curve -->
+                        <path d="M0,0 L12,0 Q34,32 34,60 L41,65 L34,70 Q34,98 12,130 L0,130 Z" fill="#EAEAEF"/>
+                        <!-- Crimson/Metallic border curve with center pointer -->
+                        <path d="M12,0 Q34,32 34,60 L41,65 L34,70 Q34,98 12,130" fill="none" stroke="url(#dotaArcGrad)" stroke-width="2.4"/>
+                    </svg>
+
+                    <!-- RIGHT DARK EMBER ARTWORK PANEL WITH DOTA 2 LOGO IMAGE -->
+                    <div class="notice-right-art">
+                        <img
+                            src="{{ url_for('static', filename='images/dota_logo.png') }}"
+                            alt="Dota Logo"
+                            class="notice-dota-img"
+                        >
+                        <span class="notice-corner-tag">BATCH II</span>
+                    </div>
+                </a>
+            </div>
+        </aside>
+
+        <!-- MAIN CONTENT AREA (GLOBAL NAVBAR SECTION + SEPARATE PAGE CONTENT SECTION) -->
+        <main class="main-area">
+            <!-- GLOBAL NAVBAR SECTION -->
+            <section class="navbar-section" aria-label="Global Page Header">
+                <nav class="top-navbar">
+                    <div class="top-navbar-left">
+                        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" onclick="toggleMobileSidebar()" aria-label="Open navigation menu" title="Menu">
+                            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="3" y1="6" x2="21" y2="6"></line>
+                                <line x1="3" y1="12" x2="21" y2="12"></line>
+                                <line x1="3" y1="18" x2="21" y2="18"></line>
+                            </svg>
+                        </button>
+                        <div class="top-navbar-titles">
+                            <h1 class="top-navbar-title">{% block navbar_title %}{% endblock %}</h1>
+                            <p class="top-navbar-subtitle">{% block navbar_subtitle %}{% endblock %}</p>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT SIDE OF GLOBAL NAVBAR: USER PROFILE & ACCOUNT DROPDOWN -->
+                    <div class="navbar-profile-wrap">
+                        <div class="profile-container" id="profileAvatarTrigger" style="cursor:pointer;">
+                            <div class="profile-text-container">
+                                <span class="profile-name-text" id="navbarDisplayName">{{ display_name }}</span>
+                                <span class="profile-motto-text" id="navbarUserEmail">{{ nname | lower }}@crmc.edu.ph</span>
+                            </div>
+                            <div class="profile-avatar-badge" id="navbarAvatarBadge" title="{{ fname }} ({{ nname }})">{{ initial }}</div>
+                        </div>
+
+                        <div class="popover-menu navbar-popover-menu gh-dropdown" id="accountPopover">
+                            <!-- TOP USER HEADER ROW -->
+                            <div class="gh-menu-header">
+                                <div class="gh-menu-user">
+                                    <div class="profile-avatar-badge gh-menu-avatar" id="popoverAvatarBadge">{{ initial }}</div>
+                                    <div class="gh-menu-user-text">
+                                        <div class="gh-menu-nickname" id="accountNicknameText">{{ nname }}</div>
+                                        <div class="gh-menu-fullname" id="accountFullNameText">{{ fname }} {{ lname }}</div>
+                                    </div>
+                                </div>
+                                <button type="button" class="gh-switch-btn" onclick="openUpdateProfileModal()" title="Edit Profile">
+                                    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M11 2.5L13.5 5L11 7.5"/>
+                                        <path d="M2.5 5H13.5"/>
+                                        <path d="M5 13.5L2.5 11L5 8.5"/>
+                                        <path d="M13.5 11H2.5"/>
+                                    </svg>
+                                </button>
+                            </div>
+
+                            <!-- MOTTO / STATUS ROW -->
+                            <button type="button" class="gh-menu-item gh-status-item" onclick="openUpdateProfileModal(true)" title="Click to update status & motto">
+                                <span class="gh-status-emoji" id="accountStatusEmoji">{{ status_emoji }}</span>
+                                <span class="gh-item-label gh-motto-text" id="accountMottoText">{{ motto }}</span>
+                            </button>
+
+                            <div class="gh-menu-divider"></div>
+
+                            <!-- PROFILE & ACADEMIC DETAILS GROUP -->
+                            <button type="button" class="gh-menu-item" onclick="openUpdateProfileModal()">
+                                <svg class="gh-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                                    <circle cx="12" cy="7" r="4"/>
+                                </svg>
+                                <span class="gh-item-label">Update profile</span>
+                            </button>
+
+                            <div class="gh-menu-item gh-menu-item-static">
+                                <svg class="gh-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+                                    <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+                                </svg>
+                                <span class="gh-item-label" id="accountCourseOnlyText">{{ course }}</span>
+                                <span class="gh-item-badge" id="accountSchoolBadge">{{ school }}</span>
+                            </div>
+
+                            <a href="{{ url_for('dashboard') }}" class="gh-menu-item {% if active_page == 'dashboard' %}active{% endif %}">
+                                <svg class="gh-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/>
+                                </svg>
+                                <span class="gh-item-label">System Dashboard</span>
+                            </a>
+
+                            <a href="{{ url_for('subject_matcher') }}" class="gh-menu-item {% if active_page == 'subjects' %}active{% endif %}">
+                                <svg class="gh-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                                    <polyline points="2 17 12 22 22 17"/>
+                                    <polyline points="2 12 12 17 22 12"/>
+                                </svg>
+                                <span class="gh-item-label">Subject Matcher</span>
+                            </a>
+
+                            <a href="{{ url_for('legacy_matcher') }}" class="gh-menu-item {% if active_page == 'legacy' %}active{% endif %}">
+                                <svg class="gh-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <line x1="18" y1="20" x2="18" y2="10"/>
+                                    <line x1="12" y1="20" x2="12" y2="4"/>
+                                    <line x1="6" y1="20" x2="6" y2="14"/>
+                                    <line x1="3" y1="20" x2="21" y2="20"/>
+                                </svg>
+                                <span class="gh-item-label">XIX CSV Converter</span>
+                            </a>
+
+                            <a href="{{ url_for('upload_data') }}" class="gh-menu-item {% if active_page in ['upload', 'upload_data'] %}active{% endif %}">
+                                <svg class="gh-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                                </svg>
+                                <span class="gh-item-label">Upload File</span>
+                            </a>
+
+                            <a href="{{ url_for('downloads') }}" class="gh-menu-item {% if active_page in ['downloads', 'get_downloads'] %}active{% endif %}">
+                                <svg class="gh-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                    <polyline points="7 10 12 15 17 10"/>
+                                    <line x1="12" y1="15" x2="12" y2="3"/>
+                                </svg>
+                                <span class="gh-item-label">Downloads &amp; History</span>
+                            </a>
+
+                            {% if (session.get('last_name') or '') | lower == 'ortega' %}
+                            <a href="{{ url_for('paper_trail_logs') }}" class="gh-menu-item {% if active_page == 'logs' %}active{% endif %}">
+                                <svg class="gh-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                    <polyline points="14 2 14 8 20 8"/>
+                                    <line x1="16" y1="13" x2="8" y2="13"/>
+                                    <line x1="16" y1="17" x2="8" y2="17"/>
+                                </svg>
+                                <span class="gh-item-label">Paper Trail Logs</span>
+                                <span class="gh-item-badge gh-badge-accent">Admin</span>
+                            </a>
+                            {% endif %}
+
+                            <div class="gh-menu-divider"></div>
+
+                            <!-- SYSTEM & DEVELOPER SECTION -->
+                            <button type="button" class="gh-menu-item" onclick="document.getElementById('accountPopover')?.classList.remove('open'); openGitHubUpdateModal(true);">
+                                <svg class="gh-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="23 4 23 10 17 10"/>
+                                    <polyline points="1 20 1 14 7 14"/>
+                                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+                                </svg>
+                                <span class="gh-item-label">Check for Updates</span>
+                                <span class="gh-item-badge gh-badge-update" id="menuUpdateBadge" style="display:none;">New</span>
+                            </button>
+
+                            <button type="button" class="gh-menu-item" onclick="document.getElementById('accountPopover')?.classList.remove('open'); openNoticeModal();">
+                                <svg class="gh-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="12" cy="12" r="10"/>
+                                    <line x1="12" y1="8" x2="12" y2="12"/>
+                                    <line x1="12" y1="16" x2="12.01" y2="16"/>
+                                </svg>
+                                <span class="gh-item-label">System Notice</span>
+                            </button>
+
+                            <div class="gh-menu-item gh-menu-item-static">
+                                <svg class="gh-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="16 18 22 12 16 6"/>
+                                    <polyline points="8 6 2 12 8 18"/>
+                                </svg>
+                                <span class="gh-item-label">Developer: Zino</span>
+                                <span class="gh-item-badge">Batch II</span>
+                            </div>
+
+                            <div class="gh-menu-divider"></div>
+
+                            <!-- SIGN OUT -->
+                            <a href="{{ url_for('logout') }}" class="gh-menu-item gh-signout-item" onclick="triggerSignOutLoading(event, this.href)">
+                                <svg class="gh-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                                    <polyline points="16 17 21 12 16 7"/>
+                                    <line x1="21" y1="12" x2="9" y2="12"/>
+                                </svg>
+                                <span class="gh-item-label">Sign out</span>
+                            </a>
+                        </div>
+                    </div>
+                </nav>
+            </section>
+
+            <!-- PAGE CONTENT SECTION -->
+            <section class="page-section" tabindex="0">
+                {% block content %}{% endblock %}
+            </section>
+        </main>
+    </div>
+
+    <!-- GLOBAL FLOATING TOAST NOTIFICATION CONTAINER -->
+    <div id="globalToastContainer" class="toast-container" aria-live="polite"></div>
+
+    <!-- SIGN-OUT / SYSTEM UPDATE LOADING OVERLAY WITH PULSING LOGO -->
+    <div id="signOutOverlay" class="signout-overlay" aria-hidden="true">
+        <div class="signout-loader-box">
+            <div class="signout-logo-pulse-wrap">
+                <span class="signout-pulse-ring"></span>
+                <img
+                    src="{{ url_for('static', filename='images/dota_logo.png') }}"
+                    alt="SKWELA Logo"
+                    class="signout-logo-img"
+                >
+            </div>
+            <div class="signout-loader-text" id="overlayLoaderText">SIGNING OUT...</div>
+        </div>
+    </div>
+
+    <!-- GITHUB SYSTEM UPDATE CONFIRMATION MODAL -->
+    <div class="modal-backdrop" id="githubUpdateModal" onclick="if (event.target === this) closeGitHubUpdateModal()">
+        <div class="modal-card" style="max-width: 520px;">
+            <div class="modal-header">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <img src="{{ url_for('static', filename='images/dota_logo.png') }}" alt="Logo" style="width:26px; height:26px; object-fit:contain;">
+                    <h3 id="ghUpdateModalTitle">System Update Manager</h3>
+                </div>
+                <button class="modal-close" onclick="closeGitHubUpdateModal()" aria-label="Close">&times;</button>
+            </div>
+
+            <div class="modal-body-scroll">
+                <div id="ghUpdateBanner" class="alert alert-info" style="margin-top: 0;">
+                    Checking GitHub repository for updates...
+                </div>
+
+                <div class="grid-2" style="margin-bottom: 14px;">
+                    <div class="card" style="padding: 12px 14px;">
+                        <div class="metric-label">Current Local Version</div>
+                        <div style="font-family: Consolas, monospace; font-size: 1.05rem; font-weight: 700;" id="ghLocalCommit">-</div>
+                    </div>
+                    <div class="card" style="padding: 12px 14px;">
+                        <div class="metric-label">Latest GitHub Version</div>
+                        <div style="font-family: Consolas, monospace; font-size: 1.05rem; font-weight: 700;" id="ghRemoteCommit">-</div>
+                    </div>
+                </div>
+
+                <div id="ghChangelogSection" style="display:none; margin-bottom: 14px;">
+                    <label class="form-label">Incoming Changes from GitHub</label>
+                    <pre class="code-box" id="ghChangelogBox" style="max-height: 180px; font-size: 0.78rem; margin: 0;"></pre>
+                </div>
+
+                {% if (session.get('last_name') or '') | lower == 'ortega' %}
+                <div class="card" style="padding: 12px 14px; margin-bottom: 6px;">
+                    <label class="form-label" for="ghRemoteUrlInput" style="font-size: 0.78rem;">GitHub Remote Repository URL (Admin)</label>
+                    <div style="display:flex; gap:8px;">
+                        <input
+                            type="text"
+                            id="ghRemoteUrlInput"
+                            class="form-control"
+                            placeholder="https://github.com/your-username/Wela.git"
+                            style="font-size: 0.82rem; padding: 7px 10px;"
+                        >
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="saveGitRemoteUrl()">Link Repo</button>
+                    </div>
+                </div>
+                {% endif %}
+
+                <p id="ghLastCheckedText" style="font-size: 0.75rem; color: var(--muted-text); margin-top: 8px;"></p>
+            </div>
+
+            <div class="modal-sticky-footer">
+                <hr class="divider" style="margin: 14px 0;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="checkGitHubUpdates(true)">
+                        Check Now
+                    </button>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-secondary" id="ghIgnoreUpdateBtn" onclick="ignoreCurrentGitHubUpdate()">
+                            Ignore for Now
+                        </button>
+                        <button type="button" class="btn btn-primary" id="ghInstallUpdateBtn" onclick="confirmAndApplyGitHubUpdate()" disabled>
+                            Update Now
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GLOBAL NOTICE / DONT DISTRIBUTE IMAGE MODAL -->
+    <div class="modal-backdrop" id="noticeWarningModal" onclick="if (event.target === this) closeNoticeModal()">
+        <div class="modal-card notice-image-modal">
+            <img
+                src="{{ url_for('static', filename='images/Hmm.jpeg') }}"
+                alt="Notice"
+                class="notice-modal-bg-img"
+            >
+            <div class="notice-modal-overlay-top">
+                <h3 class="notice-modal-title">DONT DISTIBYUT WAA KA</h3>
+                <button class="modal-close notice-modal-close" onclick="closeNoticeModal()" aria-label="Close">&times;</button>
+            </div>
+            <div class="notice-modal-overlay-bottom">
+                <p class="notice-modal-quote">
+                    "Dis Program is just for proggrammer and NO NO Distibyut - OK?"
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- UPDATE PROFILE / CUSTOM STATUS MODAL -->
+    <div class="modal-backdrop" id="updateProfileModal" onclick="if (event.target === this) closeUpdateProfileModal()">
+        <div class="modal-card" style="max-width: 500px;">
+            <div class="modal-header">
+                <h3 id="updateProfileModalTitle">Update Profile</h3>
+                <button class="modal-close" onclick="closeUpdateProfileModal()" aria-label="Close">&times;</button>
+            </div>
+            <form id="updateProfileForm" onsubmit="submitProfileUpdate(event)">
+                <div class="modal-body-scroll">
+                    <div id="profileIdentityFieldsSection">
+                        <div class="form-group">
+                            <label class="form-label" for="profNickname">Nickname (Login Credential)</label>
+                            <input
+                                type="text"
+                                id="profNickname"
+                                class="form-control"
+                                value="{{ nname }}"
+                                maxlength="24"
+                                required
+                            >
+                        </div>
+
+                        <div class="grid-2">
+                            <div class="form-group">
+                                <label class="form-label" for="profFirstName">First Name</label>
+                                <input
+                                    type="text"
+                                    id="profFirstName"
+                                    class="form-control"
+                                    value="{{ fname }}"
+                                    required
+                                >
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="profLastName">Last Name</label>
+                                <input
+                                    type="text"
+                                    id="profLastName"
+                                    class="form-control"
+                                    value="{{ lname }}"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+                        <div class="grid-2">
+                            <div class="form-group">
+                                <label class="form-label" for="profCourse">Course</label>
+                                <input
+                                    type="text"
+                                    id="profCourse"
+                                    class="form-control"
+                                    value="{{ course }}"
+                                    required
+                                >
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="profSchool">School</label>
+                                <input
+                                    type="text"
+                                    id="profSchool"
+                                    class="form-control"
+                                    value="{{ school }}"
+                                    required
+                                >
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="profileStatusFieldsSection">
+                        <div class="form-group" style="margin-bottom: 4px;">
+                            <label class="form-label" for="profMotto">Custom Status / Motto</label>
+                        <div class="discord-status-input-wrap">
+                            <button
+                                type="button"
+                                class="discord-emoji-trigger"
+                                id="emojiTriggerBtn"
+                                onclick="toggleEmojiPicker(event)"
+                                title="Choose status emoji"
+                            >
+                                <span id="profEmojiDisplay">{{ status_emoji }}</span>
+                            </button>
+                            <input type="hidden" id="profStatusEmoji" value="{{ status_emoji }}">
+                            <input
+                                type="text"
+                                id="profMotto"
+                                class="form-control discord-motto-input"
+                                value="{{ session.get('motto', '') }}"
+                                placeholder="What's on your mind?"
+                            >
+
+                            <!-- BUILT-IN EMOJI PICKER POPOVER -->
+                            <div class="discord-emoji-picker" id="discordEmojiPicker">
+                                <div class="discord-emoji-picker-title">Pick a Status Emoji</div>
+                                <div class="discord-emoji-grid">
+                                    {% for em in ['🔥','🚀','💻','🎮','⚡','😎','🎯','📚','✨','🏆','☕','🐱','🫡','💪','🌙','🎧','🧠','⚔️','🛡️','🎉','😴','👀','💯','❤️'] %}
+                                        <button type="button" class="discord-emoji-option" onclick="selectStatusEmoji('{{ em }}')">{{ em }}</button>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                        <div class="form-group" style="margin-top: 12px; margin-bottom: 4px;">
+                            <label class="form-label" for="profStatusAnim">Status Bubble Animation Effect</label>
+                            <select id="profStatusAnim" class="form-control">
+                                <option value="samurai" {% if status_anim == 'samurai' %}selected{% endif %}>⚔️ Samurai Slash (Katana Shine)</option>
+                                <option value="shimmer" {% if status_anim == 'shimmer' %}selected{% endif %}>✨ Crystal Shimmer Sweep</option>
+                                <option value="ember" {% if status_anim == 'ember' %}selected{% endif %}>🔥 Crimson Ember Pulse</option>
+                                <option value="cyber" {% if status_anim == 'cyber' %}selected{% endif %}>⚡ Cyber Neon Aura</option>
+                                <option value="float" {% if status_anim == 'float' %}selected{% endif %}>💭 Floating Thought Bubble</option>
+                                <option value="none" {% if status_anim == 'none' %}selected{% endif %}>🚫 Off (No Animation)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-sticky-footer">
+                    <hr class="divider" style="margin: 14px 0;">
+                    <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                        <button type="button" class="btn btn-secondary" onclick="closeUpdateProfileModal()">Cancel</button>
+                        <button type="submit" class="btn btn-primary" id="saveProfileBtn">Save Changes</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Force server auth check if browser restores page from Back-Forward Cache
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) {
+                window.location.reload();
+            }
+        });
+
+        function openNoticeModal() {
+            document.getElementById('noticeWarningModal')?.classList.add('open');
+        }
+        function closeNoticeModal() {
+            document.getElementById('noticeWarningModal')?.classList.remove('open');
+        }
+        function triggerSignOutLoading(e, logoutUrl) {
+            if (e) e.preventDefault();
+            document.getElementById('accountPopover')?.classList.remove('open');
+            const textEl = document.getElementById('overlayLoaderText');
+            if (textEl) textEl.textContent = 'SIGNING OUT...';
+            const overlay = document.getElementById('signOutOverlay');
+            if (overlay) {
+                overlay.classList.add('active');
+            }
+            setTimeout(() => {
+                window.location.href = logoutUrl;
+            }, 950);
+        }
+
+        // ---------------------------------------------------------------------
+        // GITHUB BACKGROUND UPDATE LISTENER, CONFIRMATION MODAL & LOADING STATE
+        // ---------------------------------------------------------------------
+        let latestDetectedRemoteCommit = '';
+
+        function openGitHubUpdateModal(forceFetch = false) {
+            document.getElementById('githubUpdateModal')?.classList.add('open');
+            checkGitHubUpdates(forceFetch);
+        }
+
+        function closeGitHubUpdateModal() {
+            document.getElementById('githubUpdateModal')?.classList.remove('open');
+        }
+
+        function ignoreCurrentGitHubUpdate() {
+            if (latestDetectedRemoteCommit) {
+                sessionStorage.setItem('skwela_ignored_update_commit', latestDetectedRemoteCommit);
+            }
+            closeGitHubUpdateModal();
+            showToast('Update ignored for this session. You can install it anytime from Check for Updates.', 'info');
+        }
+
+        function renderGitHubUpdateState(data, autoPrompt = false) {
+            const banner = document.getElementById('ghUpdateBanner');
+            const localEl = document.getElementById('ghLocalCommit');
+            const remoteEl = document.getElementById('ghRemoteCommit');
+            const logSec = document.getElementById('ghChangelogSection');
+            const logBox = document.getElementById('ghChangelogBox');
+            const installBtn = document.getElementById('ghInstallUpdateBtn');
+            const menuBadge = document.getElementById('menuUpdateBadge');
+            const remoteUrlInput = document.getElementById('ghRemoteUrlInput');
+            const lastCheckedEl = document.getElementById('ghLastCheckedText');
+
+            if (localEl) localEl.textContent = data.local_commit || 'N/A';
+            if (remoteEl) remoteEl.textContent = data.remote_commit || 'N/A';
+            if (remoteUrlInput && data.remote_url) remoteUrlInput.value = data.remote_url;
+            if (lastCheckedEl) {
+                lastCheckedEl.textContent = `Branch: ${data.branch || 'main'} • Last checked: ${data.last_checked || 'Just now'}`;
+            }
+
+            if (data.update_available) {
+                latestDetectedRemoteCommit = data.remote_commit || 'latest';
+                if (menuBadge) menuBadge.style.display = 'inline-block';
+                if (installBtn) installBtn.disabled = false;
+                if (banner) {
+                    banner.className = 'alert alert-warning';
+                    banner.innerHTML = `<strong>New Update Available!</strong> Your system is <strong>${data.commits_behind}</strong> commit(s) behind GitHub (<code>${data.remote_commit}</code>). Would you like to install this update now or ignore for now?`;
+                }
+                if (logSec && logBox && data.changelog && data.changelog.length > 0) {
+                    logSec.style.display = 'block';
+                    logBox.textContent = data.changelog.join('\n');
+                }
+                const ignoredCommit = sessionStorage.getItem('skwela_ignored_update_commit');
+                if (autoPrompt && ignoredCommit !== latestDetectedRemoteCommit) {
+                    document.getElementById('githubUpdateModal')?.classList.add('open');
+                }
+            } else {
+                if (menuBadge) menuBadge.style.display = 'none';
+                if (installBtn) installBtn.disabled = true;
+                if (logSec) logSec.style.display = 'none';
+                if (banner) {
+                    if (data.error) {
+                        banner.className = 'alert alert-info';
+                        banner.textContent = data.error;
+                    } else {
+                        banner.className = 'alert alert-success';
+                        banner.textContent = 'Your system is up to date with the latest GitHub version.';
+                    }
+                }
+            }
+        }
+
+        async function checkGitHubUpdates(force = false, autoPrompt = false) {
+            const banner = document.getElementById('ghUpdateBanner');
+            if (force && banner) {
+                banner.className = 'alert alert-info';
+                banner.textContent = 'Checking GitHub repository for new commits...';
+            }
+            try {
+                const res = await fetch(`/api/update_status?force=${force ? '1' : '0'}`);
+                const data = await res.json();
+                renderGitHubUpdateState(data, autoPrompt);
+            } catch (err) {
+                if (force) showToast(`Update check failed: ${err.message}`, 'error');
+            }
+        }
+
+        async function confirmAndApplyGitHubUpdate() {
+            closeGitHubUpdateModal();
+            const textEl = document.getElementById('overlayLoaderText');
+            if (textEl) textEl.textContent = 'INSTALLING GITHUB UPDATE...';
+            const overlay = document.getElementById('signOutOverlay');
+            if (overlay) overlay.classList.add('active');
+
+            try {
+                const res = await fetch('/api/apply_update', { method: 'POST' });
+                const data = await res.json();
+                if (!res.ok || data.error || !data.success) {
+                    if (overlay) overlay.classList.remove('active');
+                    showToast(data.error || 'Failed to apply update.', 'error');
+                    return;
+                }
+                if (textEl) textEl.textContent = 'UPDATE COMPLETE • RELOADING...';
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1100);
+            } catch (err) {
+                if (overlay) overlay.classList.remove('active');
+                showToast(`Update error: ${err.message}`, 'error');
+            }
+        }
+
+        async function saveGitRemoteUrl() {
+            const urlInput = document.getElementById('ghRemoteUrlInput');
+            const url = (urlInput?.value || '').trim();
+            if (!url) {
+                showToast('Please enter your GitHub repository URL.', 'warning');
+                return;
+            }
+            try {
+                const res = await fetch('/api/set_git_remote', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ remote_url: url })
+                });
+                const data = await res.json();
+                if (data.error) {
+                    showToast(data.error, 'error');
+                    return;
+                }
+                showToast('GitHub remote repository linked!', 'success');
+                if (data.status) renderGitHubUpdateState(data.status, false);
+            } catch (err) {
+                showToast(`Error: ${err.message}`, 'error');
+            }
+        }
+
+        // Poll cached update status on load and every 3 minutes
+        setTimeout(() => checkGitHubUpdates(false, true), 1500);
+        setInterval(() => checkGitHubUpdates(false, true), 180000);
+        window.showToast = function(message, type = 'info', duration = 4500) {
+            const container = document.getElementById('globalToastContainer');
+            if (!container) return null;
+
+            // Remove any existing loading toast when a new toast arrives
+            container.querySelectorAll('.toast-item.toast-loading').forEach(el => el.remove());
+
+            const toast = document.createElement('div');
+            toast.className = `toast-item toast-${type}`;
+
+            const cleanMsg = String(message).replace(/^[🎉✅❌⚠️ℹ️🔄]\s*/, '');
+
+            toast.innerHTML = `
+                <div class="toast-body">${cleanMsg}</div>
+                <button type="button" class="toast-close" aria-label="Close">&times;</button>
+                ${duration > 0 ? `<div class="toast-progress" style="animation-duration: ${duration}ms;"></div>` : ''}
+            `;
+
+            const dismiss = () => {
+                toast.classList.add('toast-out');
+                setTimeout(() => toast.remove(), 220);
+            };
+
+            toast.querySelector('.toast-close').addEventListener('click', dismiss);
+            container.appendChild(toast);
+
+            if (duration > 0) {
+                setTimeout(dismiss, duration);
+            }
+            return { dismiss };
+        };
+        // Restore sidebar collapsed state across page loads
+        const sidebarEl = document.getElementById('appSidebar');
+        const sidebarBackdropEl = document.getElementById('sidebarBackdrop');
+        const MOBILE_BREAKPOINT = 900;
+
+        if (localStorage.getItem('skwela_sidebar_collapsed') === '1' && window.innerWidth > MOBILE_BREAKPOINT) {
+            sidebarEl.classList.add('collapsed');
+        }
+
+        function toggleMobileSidebar() {
+            const isOpen = sidebarEl.classList.toggle('mobile-open');
+            sidebarBackdropEl?.classList.toggle('open', isOpen);
+            document.body.classList.toggle('mobile-nav-open', isOpen);
+        }
+
+        function closeMobileSidebar() {
+            sidebarEl.classList.remove('mobile-open');
+            sidebarBackdropEl?.classList.remove('open');
+            document.body.classList.remove('mobile-nav-open');
+        }
+
+        function toggleSidebarCollapse() {
+            if (window.innerWidth <= MOBILE_BREAKPOINT) {
+                closeMobileSidebar();
+                return;
+            }
+            sidebarEl.classList.toggle('collapsed');
+            localStorage.setItem(
+                'skwela_sidebar_collapsed',
+                sidebarEl.classList.contains('collapsed') ? '1' : '0'
+            );
+        }
+
+        window.addEventListener('resize', () => {
+            if (window.innerWidth > MOBILE_BREAKPOINT) {
+                closeMobileSidebar();
+                if (localStorage.getItem('skwela_sidebar_collapsed') === '1') {
+                    sidebarEl.classList.add('collapsed');
+                }
+            } else {
+                sidebarEl.classList.remove('collapsed');
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeMobileSidebar();
+            }
+        });
+
+        const popBtn = document.getElementById('popoverToggleBtn');
+        const avatarTrigger = document.getElementById('profileAvatarTrigger');
+        const popMenu = document.getElementById('accountPopover');
+        if (popMenu) {
+            const togglePop = (e) => {
+                e.stopPropagation();
+                popMenu.classList.toggle('open');
+            };
+            if (popBtn) popBtn.addEventListener('click', togglePop);
+            if (avatarTrigger) avatarTrigger.addEventListener('click', togglePop);
+            document.addEventListener('click', (e) => {
+                if (!popMenu.contains(e.target) && e.target !== popBtn && !avatarTrigger?.contains(e.target)) {
+                    popMenu.classList.remove('open');
+                }
+            });
+        }
+
+        function toggleEmojiPicker(e) {
+            e.stopPropagation();
+            document.getElementById('discordEmojiPicker')?.classList.toggle('open');
+        }
+
+        function selectStatusEmoji(emoji) {
+            const hiddenInput = document.getElementById('profStatusEmoji');
+            const displaySpan = document.getElementById('profEmojiDisplay');
+            if (hiddenInput) hiddenInput.value = emoji;
+            if (displaySpan) displaySpan.textContent = emoji;
+            document.getElementById('discordEmojiPicker')?.classList.remove('open');
+        }
+
+        document.addEventListener('click', (e) => {
+            const picker = document.getElementById('discordEmojiPicker');
+            const trigger = document.getElementById('emojiTriggerBtn');
+            if (picker && !picker.contains(e.target) && !trigger?.contains(e.target)) {
+                picker.classList.remove('open');
+            }
+        });
+
+        function openUpdateProfileModal(statusOnly = false) {
+            document.getElementById('accountPopover')?.classList.remove('open');
+            document.getElementById('discordEmojiPicker')?.classList.remove('open');
+
+            const identitySec = document.getElementById('profileIdentityFieldsSection');
+            const titleEl = document.getElementById('updateProfileModalTitle');
+            if (identitySec) {
+                identitySec.style.display = statusOnly ? 'none' : 'block';
+            }
+            if (titleEl) {
+                titleEl.textContent = statusOnly ? 'Edit Custom Status' : 'Update Profile';
+            }
+
+            document.getElementById('updateProfileModal')?.classList.add('open');
+            if (statusOnly) {
+                setTimeout(() => document.getElementById('profMotto')?.focus(), 80);
+            }
+        }
+
+        function closeUpdateProfileModal() {
+            document.getElementById('discordEmojiPicker')?.classList.remove('open');
+            document.getElementById('updateProfileModal')?.classList.remove('open');
+        }
+
+        async function submitProfileUpdate(e) {
+            e.preventDefault();
+            const btn = document.getElementById('saveProfileBtn');
+            const payload = {
+                nickname: (document.getElementById('profNickname')?.value || '').trim(),
+                first_name: (document.getElementById('profFirstName')?.value || '').trim(),
+                last_name: (document.getElementById('profLastName')?.value || '').trim(),
+                course: (document.getElementById('profCourse')?.value || '').trim(),
+                school: (document.getElementById('profSchool')?.value || '').trim(),
+                motto: (document.getElementById('profMotto')?.value || '').trim(),
+                status_emoji: (document.getElementById('profStatusEmoji')?.value || '🔥').trim(),
+                status_animation: (document.getElementById('profStatusAnim')?.value || 'samurai').trim()
+            };
+
+            if (!payload.nickname) {
+                showToast('Nickname cannot be empty.', 'warning');
+                return;
+            }
+
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/update_profile', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                btn.disabled = false;
+                if (data.error) {
+                    showToast(data.error, 'error');
+                    return;
+                }
+
+                document.getElementById('accountFullNameText').textContent = data.full_name;
+                document.getElementById('accountNicknameText').textContent = data.nickname;
+                const courseOnlyEl = document.getElementById('accountCourseOnlyText');
+                if (courseOnlyEl) courseOnlyEl.textContent = data.course;
+                const schoolBadgeEl = document.getElementById('accountSchoolBadge');
+                if (schoolBadgeEl) schoolBadgeEl.textContent = data.school;
+                document.getElementById('accountMottoText').textContent = data.motto;
+                const statusEmojiEl = document.getElementById('accountStatusEmoji');
+                if (statusEmojiEl) statusEmojiEl.textContent = data.status_emoji;
+                document.getElementById('navbarDisplayName').textContent = data.display_name;
+                document.getElementById('navbarUserEmail').textContent = `${data.username}@crmc.edu.ph`;
+                document.getElementById('navbarAvatarBadge').textContent = data.initial;
+                const popAvatarEl = document.getElementById('popoverAvatarBadge');
+                if (popAvatarEl) popAvatarEl.textContent = data.initial;
+
+                // Update Discord Status Bubble on Dashboard if currently visible
+                const dashEmoji = document.getElementById('dashStatusEmoji');
+                if (dashEmoji) dashEmoji.textContent = data.status_emoji;
+                const dashMotto = document.getElementById('dashStatusMotto');
+                if (dashMotto) dashMotto.textContent = data.motto;
+                const dashBubbleBtn = document.getElementById('dashStatusBubbleBtn');
+                if (dashBubbleBtn) {
+                    dashBubbleBtn.className = `discord-status-bubble anim-${data.status_animation}`;
+                }
+                const dashThoughtWrap = document.getElementById('dashThoughtWrap');
+                if (dashThoughtWrap) {
+                    dashThoughtWrap.className = `discord-thought-wrap anim-${data.status_animation}`;
+                }
+
+                closeUpdateProfileModal();
+                showToast(data.message, 'success');
+            } catch (err) {
+                btn.disabled = false;
+                showToast(`Error: ${err.message}`, 'error');
+            }
+        }
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

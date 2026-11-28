@@ -1,0 +1,423 @@
+{% extends "base.html" %}
+
+{% block navbar_title %}Subject Matcher ETL{% endblock %}
+{% block navbar_subtitle %}Process and match subjects with official names and student IDs.{% endblock %}
+
+{% block content %}
+    <!-- WIZARD STEP BAR -->
+    <div class="wizard-bar">
+        <div class="wizard-step active" id="wizStep0">Step 1: File Selection</div>
+        <div class="wizard-step" id="wizStep1">Step 2: Processing Options</div>
+        <div class="wizard-step" id="wizStep2">Step 3: Summary</div>
+    </div>
+
+    <hr class="divider">
+
+    {% if not school_years %}
+        <div class="alert alert-warning">
+            No school years found. Please add data in the <strong>School Year Upload</strong> page first.
+        </div>
+    {% else %}
+        <!-- STEP 1: FILE SELECTION -->
+        <div id="stepPane0">
+            <h3 style="margin-bottom: 4px;">Select Files to Process</h3>
+            <p style="font-size: 0.85rem; color: var(--muted-text); margin-bottom: 16px;">
+                Select a School Year to begin. You can leave the rest as 'All' to process everything at once.
+            </p>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">School Year</label>
+                    <select id="sySelect" class="form-control">
+                        {% for sy in school_years %}
+                            <option value="{{ sy }}">{{ sy }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Semester</label>
+                    <select id="semSelect" class="form-control">
+                        <option value="All">All Semesters</option>
+                    </select>
+                </div>
+                <div class="form-group" id="deptGroup" style="display:none;">
+                    <label class="form-label">Department</label>
+                    <select id="deptSelect" class="form-control">
+                        <option value="All">All Departments</option>
+                    </select>
+                </div>
+                <div class="form-group" id="specGroup" style="display:none;">
+                    <label class="form-label">Specialization</label>
+                    <select id="specSelect" class="form-control">
+                        <option value="All">All Specializations</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="fileCountStatus" class="alert alert-info">Scanning files...</div>
+
+            <hr class="divider">
+
+            <label class="checkbox-row">
+                <input type="checkbox" id="applyIdMatchChk" checked>
+                <span><strong>Apply Student ID Matching</strong> (Match student IDs with reference database)</span>
+            </label>
+
+            <div class="wizard-actions wizard-actions-center" style="margin-top: 18px;">
+                <button type="button" class="btn btn-primary wizard-next-btn" onclick="goToStep(1)">Next &rarr;</button>
+            </div>
+        </div>
+
+        <!-- STEP 2: PROCESSING OPTIONS -->
+        <div id="stepPane1" style="display:none;">
+            <h3 style="margin-bottom: 14px;">Configure Processing Options</h3>
+
+            <label class="checkbox-row">
+                <input type="checkbox" id="bulkModeChk" checked onchange="toggleBulkMode()">
+                <span><strong>Bulk Process (All Files)</strong></span>
+            </label>
+
+            <div id="manualFileSelectBox" class="card" style="display:none; margin-top: 12px; max-height: 260px; overflow-y: auto;">
+                <h4 style="margin-bottom: 10px; font-size: 0.92rem;">Select Files to Process</h4>
+                <div id="fileCheckboxesContainer"></div>
+            </div>
+
+            <hr class="divider">
+
+            <h4 style="margin-bottom: 10px;">Subject Reference Strategy</h4>
+            <label class="checkbox-row">
+                <input type="checkbox" id="autoDetectRefChk" checked onchange="toggleAutoDetectRef()">
+                <span><strong>Auto-detect reference files by course (Chronological Fallback)</strong></span>
+            </label>
+
+            <div id="autoDetectInfo" class="alert alert-info">
+                Auto-detect enabled. The system will read the file name (e.g. 'BSIT FIRST YEAR') and match it to references like 'BSIT 2018-2019' automatically.
+            </div>
+
+            <div id="manualSubjRefBox" style="display:none; margin-top: 12px;">
+                <div class="form-group">
+                    <label class="form-label">Select Subject Reference File</label>
+                    <div class="input-action-row">
+                        <select id="subjRefSelect" class="form-control">
+                            {% for r in subject_refs %}
+                                <option value="{{ r.name }}">{{ r.name }} ({{ r.size_kb }} KB)</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" class="btn btn-secondary" onclick="previewReference('subject')">Preview</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="idRefSection">
+                <hr class="divider">
+                <h4 style="margin-bottom: 10px;">Student ID Reference File</h4>
+                <div class="form-group">
+                    <div class="input-action-row">
+                        <select id="idRefSelect" class="form-control">
+                            {% for r in id_refs %}
+                                <option value="{{ r.name }}">{{ r.name }} ({{ r.size_kb }} KB)</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" class="btn btn-secondary" onclick="previewReference('id')">Preview</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="wizard-actions" style="margin-top: 22px;">
+                <button type="button" class="btn btn-secondary" onclick="goToStep(0)">&larr; Back</button>
+                <button type="button" class="btn btn-primary wizard-next-btn" onclick="goToStep(2)">Next &rarr;</button>
+            </div>
+        </div>
+
+        <!-- STEP 3: SUMMARY & RUN -->
+        <div id="stepPane2" style="display:none;">
+            <h3 style="margin-bottom: 14px;">Configuration Summary</h3>
+            <div class="grid-2 card" style="margin-bottom: 16px;">
+                <div>
+                    <p style="margin-bottom: 8px;"><strong>School Year:</strong> <span id="sumSy"></span></p>
+                    <p style="margin-bottom: 8px;"><strong>Target Files:</strong> <span id="sumFileCount"></span> file(s)</p>
+                    <p><strong>ID Matching:</strong> <span id="sumIdMatch"></span></p>
+                </div>
+                <div>
+                    <p style="margin-bottom: 8px;"><strong>Subject Reference:</strong> <span id="sumSubjRef"></span></p>
+                    <p><strong>ID Reference:</strong> <span id="sumIdRef"></span></p>
+                </div>
+            </div>
+
+            <div class="card" style="max-height: 220px; overflow-y: auto; margin-bottom: 18px;">
+                <h4 style="font-size: 0.9rem; margin-bottom: 8px;">Files to Process</h4>
+                <ul id="sumFileList" style="padding-left: 18px; font-size: 0.84rem; color: var(--muted-text);"></ul>
+            </div>
+
+            <div class="wizard-actions" style="margin-top: 20px;">
+                <button type="button" class="btn btn-secondary" id="backFromStep2Btn" onclick="goToStep(1)">&larr; Back</button>
+                <button type="button" class="btn btn-primary wizard-next-btn" id="startProcessBtn" onclick="runSubjectMatcher()">Start Processing</button>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- REFERENCE PREVIEW MODAL -->
+    <div class="modal-backdrop" id="previewModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="previewModalTitle">File Preview</h3>
+                <button class="modal-close" onclick="closeModal('previewModal')">&times;</button>
+            </div>
+            <div class="modal-body-scroll">
+                <div class="table-wrap" id="previewTableContainer"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- RESULTS MODAL -->
+    <div class="modal-backdrop" id="resultsModal">
+        <div class="modal-card">
+            <!-- STICKY TOP: HEADER + METRICS -->
+            <div class="modal-header">
+                <h3>Processing Results</h3>
+                <button class="modal-close" onclick="closeModal('resultsModal')">&times;</button>
+            </div>
+
+            <div class="modal-sticky-top">
+                <div class="grid-4" style="margin-bottom: 16px;">
+                    <div class="metric-card">
+                        <div class="metric-label">Files Processed</div>
+                        <div class="metric-value" id="resFiles" style="font-size:1.5rem;">0/0</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">Total Rows</div>
+                        <div class="metric-value" id="resRows" style="font-size:1.5rem;">0</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">Match Rate</div>
+                        <div class="metric-value" id="resRate" style="font-size:1.5rem;">0%</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">ID Matches</div>
+                        <div class="metric-value" id="resIdMatches" style="font-size:1.5rem;">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SCROLLABLE MIDDLE: UNMATCHED SUBJECTS LIST -->
+            <div class="modal-body-scroll">
+                <div id="resUnmatchedBox" style="margin-bottom: 8px;"></div>
+            </div>
+
+            <!-- STICKY BOTTOM FOOTER: DOWNLOAD OPTIONS -->
+            <div class="modal-sticky-footer">
+                <hr class="divider" style="margin: 14px 0;">
+                <h4 style="margin-bottom: 12px;">Download Results</h4>
+                <div class="grid-2">
+                    <a id="dlReportBtn" href="#" class="btn btn-secondary btn-block">Download Report</a>
+                    <a id="dlZipBtn" href="#" class="btn btn-primary btn-block">Download All Files (ZIP)</a>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let availableFiles = [];
+
+    async function refreshTree(changedLevel) {
+        const sy = document.getElementById('sySelect')?.value || '';
+        let sem = document.getElementById('semSelect')?.value || 'All';
+        let dept = document.getElementById('deptSelect')?.value || 'All';
+        let spec = document.getElementById('specSelect')?.value || 'All';
+
+        if (changedLevel === 'sy') { sem = 'All'; dept = 'All'; spec = 'All'; }
+        if (changedLevel === 'sem') { dept = 'All'; spec = 'All'; }
+        if (changedLevel === 'dept') { spec = 'All'; }
+
+        const params = new URLSearchParams({ school_year: sy, semester: sem, department: dept, specialization: spec });
+        const res = await fetch(`/api/scan_tree?${params}`);
+        const data = await res.json();
+
+        const semSel = document.getElementById('semSelect');
+        semSel.innerHTML = '<option value="All">All Semesters</option>' +
+            data.semesters.map(s => `<option value="${s}" ${s === sem ? 'selected' : ''}>${s}</option>`).join('');
+
+        const deptGroup = document.getElementById('deptGroup');
+        const deptSel = document.getElementById('deptSelect');
+        if (sem !== 'All' && data.departments.length > 0) {
+            deptGroup.style.display = 'block';
+            deptSel.innerHTML = '<option value="All">All Departments</option>' +
+                data.departments.map(d => `<option value="${d}" ${d === dept ? 'selected' : ''}>${d}</option>`).join('');
+        } else {
+            deptGroup.style.display = 'none';
+            deptSel.innerHTML = '<option value="All">All Departments</option>';
+        }
+
+        const specGroup = document.getElementById('specGroup');
+        const specSel = document.getElementById('specSelect');
+        if (sem !== 'All' && dept !== 'All' && data.specializations.length > 0) {
+            specGroup.style.display = 'block';
+            specSel.innerHTML = '<option value="All">All Specializations</option>' +
+                data.specializations.map(sp => `<option value="${sp}" ${sp === spec ? 'selected' : ''}>${sp}</option>`).join('');
+        } else {
+            specGroup.style.display = 'none';
+            specSel.innerHTML = '<option value="All">All Specializations</option>';
+        }
+
+        availableFiles = data.files || [];
+        const statusEl = document.getElementById('fileCountStatus');
+        if (availableFiles.length > 0) {
+            statusEl.className = 'alert alert-success';
+            statusEl.textContent = `Found ${availableFiles.length} file(s) in selected path`;
+        } else {
+            statusEl.className = 'alert alert-warning';
+            statusEl.textContent = 'No files found in selected path';
+        }
+
+        const cbContainer = document.getElementById('fileCheckboxesContainer');
+        if (cbContainer) {
+            cbContainer.innerHTML = availableFiles.map((f) => `
+                <label class="checkbox-row">
+                    <input type="checkbox" class="manual-file-chk" value="${f.rel_path}" checked>
+                    <span>${f.display}</span>
+                </label>
+            `).join('');
+        }
+    }
+
+    function toggleBulkMode() {
+        const bulk = document.getElementById('bulkModeChk').checked;
+        document.getElementById('manualFileSelectBox').style.display = bulk ? 'none' : 'block';
+    }
+
+    function toggleAutoDetectRef() {
+        const auto = document.getElementById('autoDetectRefChk').checked;
+        document.getElementById('autoDetectInfo').style.display = auto ? 'block' : 'none';
+        document.getElementById('manualSubjRefBox').style.display = auto ? 'none' : 'block';
+    }
+
+    function getSelectedFiles() {
+        if (document.getElementById('bulkModeChk').checked) {
+            return availableFiles.map(f => f.rel_path);
+        }
+        return Array.from(document.querySelectorAll('.manual-file-chk:checked')).map(cb => cb.value);
+    }
+
+    function goToStep(stepIdx) {
+        if (stepIdx === 1 && availableFiles.length === 0) {
+            showToast('No files found in the selected path.', 'warning');
+            return;
+        }
+        if (stepIdx === 2) {
+            const chosen = getSelectedFiles();
+            if (chosen.length === 0) {
+                showToast('Please select at least one file to process.', 'warning');
+                return;
+            }
+            document.getElementById('sumSy').textContent = document.getElementById('sySelect').value;
+            document.getElementById('sumFileCount').textContent = chosen.length;
+            const idMatch = document.getElementById('applyIdMatchChk').checked;
+            document.getElementById('sumIdMatch').textContent = idMatch ? 'Enabled' : 'Disabled';
+            const autoRef = document.getElementById('autoDetectRefChk').checked;
+            document.getElementById('sumSubjRef').textContent = autoRef
+                ? 'Auto-detected Chronological Cascade'
+                : document.getElementById('subjRefSelect').value;
+            document.getElementById('sumIdRef').textContent = idMatch
+                ? document.getElementById('idRefSelect').value
+                : 'N/A';
+            document.getElementById('sumFileList').innerHTML = chosen.map(p => `<li>${p}</li>`).join('');
+        }
+
+        document.getElementById('idRefSection').style.display =
+            document.getElementById('applyIdMatchChk').checked ? 'block' : 'none';
+
+        for (let i = 0; i < 3; i++) {
+            document.getElementById(`stepPane${i}`).style.display = (i === stepIdx) ? 'block' : 'none';
+            const tab = document.getElementById(`wizStep${i}`);
+            tab.className = 'wizard-step' + (i === stepIdx ? ' active' : (i < stepIdx ? ' completed' : ''));
+        }
+    }
+
+    async function previewReference(type) {
+        const filename = type === 'subject'
+            ? document.getElementById('subjRefSelect').value
+            : document.getElementById('idRefSelect').value;
+        const res = await fetch(`/api/preview_ref?type=${type}&filename=${encodeURIComponent(filename)}`);
+        const data = await res.json();
+        if (data.error) { showToast(data.error, 'error'); return; }
+
+        document.getElementById('previewModalTitle').textContent = `Preview: ${filename}`;
+        let html = '<table class="data-table"><thead><tr>' +
+            data.columns.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+        data.rows.forEach(r => {
+            html += '<tr>' + r.map(cell => `<td>${cell}</td>`).join('') + '</tr>';
+        });
+        html += '</tbody></table>';
+        document.getElementById('previewTableContainer').innerHTML = html;
+        document.getElementById('previewModal').classList.add('open');
+    }
+
+    async function runSubjectMatcher() {
+        const btn = document.getElementById('startProcessBtn');
+        btn.disabled = true;
+        showToast('Processing & consolidating files... Please wait.', 'loading', 0);
+
+        const payload = {
+            school_year: document.getElementById('sySelect').value,
+            semester: document.getElementById('semSelect').value,
+            department: document.getElementById('deptSelect').value,
+            specialization: document.getElementById('specSelect').value,
+            apply_id_matching: document.getElementById('applyIdMatchChk').checked,
+            auto_detect_refs: document.getElementById('autoDetectRefChk').checked,
+            subject_ref_file: document.getElementById('subjRefSelect')?.value || null,
+            id_ref_file: document.getElementById('idRefSelect')?.value || null,
+            selected_files: getSelectedFiles()
+        };
+
+        try {
+            const res = await fetch('/api/run_subject_matcher', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            btn.disabled = false;
+
+            if (data.error) {
+                showToast(data.error, 'error');
+                return;
+            }
+
+            showToast(`Processing complete! Processed ${data.processed_count}/${data.total_files} files.`, 'success');
+
+            document.getElementById('resFiles').textContent = `${data.processed_count}/${data.total_files}`;
+            document.getElementById('resRows').textContent = data.total_rows.toLocaleString();
+            document.getElementById('resRate').textContent = `${data.match_rate}%`;
+            document.getElementById('resIdMatches').textContent = data.total_id_matches.toLocaleString();
+
+            const unBox = document.getElementById('resUnmatchedBox');
+            if (data.unmatched_subjects && data.unmatched_subjects.length > 0) {
+                unBox.innerHTML = `<div class="alert alert-warning">Found <strong>${data.unmatched_subjects.length}</strong> unique unmatched subject(s):<br><small>${data.unmatched_subjects.slice(0, 30).join(', ')}</small></div>`;
+            } else {
+                unBox.innerHTML = `<div class="alert alert-success">All subjects matched perfectly.</div>`;
+            }
+
+            document.getElementById('dlReportBtn').href = `/download/report/${encodeURIComponent(data.session_name)}`;
+            document.getElementById('dlZipBtn').href = `/download/zip/${encodeURIComponent(data.session_name)}`;
+            document.getElementById('resultsModal').classList.add('open');
+        } catch (err) {
+            btn.disabled = false;
+            showToast(`Error: ${err.message}`, 'error');
+        }
+    }
+
+    function closeModal(id) {
+        document.getElementById(id).classList.remove('open');
+    }
+
+    if (document.getElementById('sySelect')) {
+        document.getElementById('sySelect').addEventListener('change', () => refreshTree('sy'));
+        document.getElementById('semSelect').addEventListener('change', () => refreshTree('sem'));
+        document.getElementById('deptSelect').addEventListener('change', () => refreshTree('dept'));
+        document.getElementById('specSelect').addEventListener('change', () => refreshTree('spec'));
+        refreshTree('sy');
+    }
+</script>
+{% endblock %}

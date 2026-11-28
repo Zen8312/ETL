@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="author" content="Zino">
+    <title>SKWELA — Authentication Portal</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/dota_logo.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="cosmos-login-wrapper">
+        <div class="cosmos-login-card">
+            <!-- BRAND TITLE & SUBTITLE -->
+            <h1 class="cosmos-title">SKWELA</h1>
+            <p class="cosmos-subtitle">STUDENT AUTHENTICATION PORTAL</p>
+
+            <!-- TABS: SIGN IN / UPDATE NICKNAME -->
+            <div class="cosmos-tabs">
+                <button type="button" class="cosmos-tab active" id="tabSignInBtn" onclick="switchLoginTab('signin')">
+                    SIGN IN
+                </button>
+                <button type="button" class="cosmos-tab" id="tabUpdateNickBtn" onclick="switchLoginTab('update')">
+                    UPDATE NICKNAME
+                </button>
+            </div>
+
+            <div id="loginStatusAlert" style="display:none; margin-bottom: 18px; font-size: 0.83rem;"></div>
+
+            {% if error %}
+                <div class="alert alert-error" id="serverErrorAlert" style="margin-bottom: 18px; font-size: 0.83rem;">
+                    {{ error }}
+                </div>
+            {% endif %}
+
+            <!-- SIGN IN FORM -->
+            <form method="POST" action="{{ url_for('login') }}" id="formSignIn">
+                <div class="cosmos-field">
+                    <label class="cosmos-label" for="signinNickname">NICKNAME</label>
+                    <div class="cosmos-input-wrap">
+                        <input
+                            type="password"
+                            id="signinNickname"
+                            name="nickname"
+                            class="cosmos-input"
+                            placeholder="Enter your nickname..."
+                            autocomplete="off"
+                            autofocus
+                            required
+                        >
+                        <button type="button" class="cosmos-show-btn" id="toggleNickBtn" onclick="toggleNicknameVisibility()">
+                            SHOW
+                        </button>
+                    </div>
+                </div>
+
+                <div class="cosmos-meta-row">
+                    <label class="cosmos-remember">
+                        <input type="checkbox" name="remember_me" checked>
+                        <span class="cosmos-checkbox-box"></span>
+                        <span>Remember me</span>
+                    </label>
+                </div>
+
+                <button type="submit" class="cosmos-submit-btn">
+                    LAUNCH SIGN IN
+                </button>
+            </form>
+
+            <!-- UPDATE NICKNAME FORM (FOR EXISTING CREDENTIAL HOLDERS) -->
+            <form id="formUpdateNickname" style="display:none;" onsubmit="submitLoginNicknameUpdate(event)">
+                <div class="cosmos-field">
+                    <label class="cosmos-label" for="currentNicknameInput">CURRENT NICKNAME</label>
+                    <div class="cosmos-input-wrap">
+                        <input
+                            type="text"
+                            id="currentNicknameInput"
+                            class="cosmos-input"
+                            placeholder="Enter your current nickname..."
+                            autocomplete="off"
+                            oninput="validateCurrentNickname()"
+                            required
+                        >
+                    </div>
+                    <div id="currentNickFeedback" class="cosmos-field-feedback"></div>
+                </div>
+
+                <div class="cosmos-field" style="margin-bottom: 24px;">
+                    <label class="cosmos-label" for="newNicknameInput">NEW NICKNAME</label>
+                    <div class="cosmos-input-wrap">
+                        <input
+                            type="text"
+                            id="newNicknameInput"
+                            class="cosmos-input"
+                            placeholder="Verify current nickname first..."
+                            maxlength="24"
+                            autocomplete="off"
+                            disabled
+                            required
+                        >
+                    </div>
+                </div>
+
+                <button type="submit" class="cosmos-submit-btn" id="loginUpdateNickBtn" disabled>
+                    SAVE NEW NICKNAME
+                </button>
+            </form>
+
+            <!-- DIVIDER -->
+            <div class="cosmos-divider">
+                <span>SYSTEM PORTAL</span>
+            </div>
+
+            <div class="cosmos-social-row" style="margin-bottom: 0;">
+                <div class="cosmos-social-btn" title="Interns 2026 - Batch II">
+                    <span class="cosmos-dot-icon"></span>
+                    <span>Batch II</span>
+                </div>
+                <div class="cosmos-social-btn" title="System Admin & Developer: Zino">
+                    <span class="cosmos-ring-icon"></span>
+                    <span>Admin: Zino</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Force server re-check if browser restores /login from Back-Forward Cache (BFCache)
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) {
+                window.location.replace("{{ url_for('dashboard') }}");
+            }
+        });
+
+        function toggleNicknameVisibility() {
+            const input = document.getElementById('signinNickname');
+            const btn = document.getElementById('toggleNickBtn');
+            if (input.type === 'password') {
+                input.type = 'text';
+                btn.textContent = 'HIDE';
+            } else {
+                input.type = 'password';
+                btn.textContent = 'SHOW';
+            }
+        }
+
+        let nickCheckTimer = null;
+        let isCurrentNickVerified = false;
+
+        function setNewNicknameLock(unlocked, feedbackText = '', feedbackType = '') {
+            isCurrentNickVerified = unlocked;
+            const newNickInput = document.getElementById('newNicknameInput');
+            const submitBtn = document.getElementById('loginUpdateNickBtn');
+            const feedbackEl = document.getElementById('currentNickFeedback');
+
+            newNickInput.disabled = !unlocked;
+            submitBtn.disabled = !unlocked;
+            newNickInput.placeholder = unlocked
+                ? 'Enter your new nickname...'
+                : 'Verify current nickname first...';
+
+            if (!unlocked) {
+                newNickInput.value = '';
+            }
+
+            if (feedbackEl) {
+                feedbackEl.textContent = feedbackText;
+                feedbackEl.className = 'cosmos-field-feedback' + (feedbackType ? ` feedback-${feedbackType}` : '');
+            }
+        }
+
+        function validateCurrentNickname() {
+            clearTimeout(nickCheckTimer);
+            const rawVal = document.getElementById('currentNicknameInput').value.trim();
+
+            if (!rawVal) {
+                setNewNicknameLock(false, '', '');
+                return;
+            }
+
+            setNewNicknameLock(false, 'Checking registered nickname...', 'muted');
+
+            nickCheckTimer = setTimeout(async () => {
+                try {
+                    const res = await fetch(`/api/check_nickname?nickname=${encodeURIComponent(rawVal)}`);
+                    const data = await res.json();
+                    // Ensure input value hasn't changed while awaiting response
+                    if (document.getElementById('currentNicknameInput').value.trim() !== rawVal) {
+                        return;
+                    }
+                    if (data.valid) {
+                        setNewNicknameLock(true, `Verified credential: ${data.full_name}`, 'valid');
+                    } else {
+                        setNewNicknameLock(false, 'No registered credential found for this nickname.', 'invalid');
+                    }
+                } catch (err) {
+                    setNewNicknameLock(false, 'Unable to verify nickname.', 'invalid');
+                }
+            }, 220);
+        }
+
+        function switchLoginTab(tab) {
+            const isSignIn = tab === 'signin';
+            document.getElementById('formSignIn').style.display = isSignIn ? 'block' : 'none';
+            document.getElementById('formUpdateNickname').style.display = isSignIn ? 'none' : 'block';
+            document.getElementById('tabSignInBtn').classList.toggle('active', isSignIn);
+            document.getElementById('tabUpdateNickBtn').classList.toggle('active', !isSignIn);
+
+            const alertBox = document.getElementById('loginStatusAlert');
+            if (alertBox) alertBox.style.display = 'none';
+            const serverErr = document.getElementById('serverErrorAlert');
+            if (serverErr) serverErr.style.display = 'none';
+
+            if (!isSignIn) {
+                validateCurrentNickname();
+            }
+        }
+
+        async function submitLoginNicknameUpdate(e) {
+            e.preventDefault();
+            if (!isCurrentNickVerified) {
+                return;
+            }
+            const currentNick = document.getElementById('currentNicknameInput').value.trim();
+            const newNick = document.getElementById('newNicknameInput').value.trim();
+            const btn = document.getElementById('loginUpdateNickBtn');
+            const alertBox = document.getElementById('loginStatusAlert');
+
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/update_nickname', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        current_nickname: currentNick,
+                        new_nickname: newNick
+                    })
+                });
+                const data = await res.json();
+                btn.disabled = false;
+
+                if (data.error) {
+                    alertBox.className = 'alert alert-error';
+                    alertBox.textContent = data.error;
+                    alertBox.style.display = 'block';
+                    return;
+                }
+
+                document.getElementById('currentNicknameInput').value = '';
+                setNewNicknameLock(false, '', '');
+                switchLoginTab('signin');
+                alertBox.className = 'alert alert-success';
+                alertBox.textContent = `${data.message} You can now sign in with '${data.nickname}'.`;
+                alertBox.style.display = 'block';
+                document.getElementById('signinNickname').value = data.nickname;
+            } catch (err) {
+                btn.disabled = false;
+                alertBox.className = 'alert alert-error';
+                alertBox.textContent = `Error: ${err.message}`;
+                alertBox.style.display = 'block';
+            }
+        }
+    </script>
+</body>
+</html>

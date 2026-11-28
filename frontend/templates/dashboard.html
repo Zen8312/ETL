@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block navbar_title %}System Dashboard{% endblock %}
+{% block navbar_subtitle %}Overview of your processed student records and active sessions.{% endblock %}
+
+{% block content %}
+    {% set user_emoji = session.get('status_emoji') or '🔥' %}
+    {% set user_motto = session.get('motto') or 'Interns 2026 • Batch II' %}
+    {% set user_anim = session.get('status_animation') or 'samurai' %}
+
+    <!-- DISCORD-STYLE CUSTOM STATUS / MOTTO BUBBLE -->
+    <div class="discord-thought-wrap anim-{{ user_anim }}" id="dashThoughtWrap" style="margin-left: 0;">
+        <span class="discord-thought-dot dot-1"></span>
+        <span class="discord-thought-dot dot-2"></span>
+        <button type="button" class="discord-status-bubble anim-{{ user_anim }}" id="dashStatusBubbleBtn" onclick="openUpdateProfileModal(true)" title="Click to edit custom status & animation">
+            <span class="discord-status-emoji" id="dashStatusEmoji">{{ user_emoji }}</span>
+            <span class="discord-status-text" id="dashStatusMotto">{{ user_motto }}</span>
+        </button>
+    </div>
+
+    <hr class="divider">
+
+    <h3 style="font-size: 1.05rem; margin-bottom: 14px;">Your Quick Overview</h3>
+    <div class="grid-3">
+        <div class="metric-card">
+            <div class="metric-label">Your Processed Files</div>
+            <div class="metric-value">{{ files_processed }}</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Your Total Sessions</div>
+            <div class="metric-value">{{ sessions_count }}</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">System Status</div>
+            <div class="metric-value">Online</div>
+            <span class="metric-delta">Stable</span>
+        </div>
+    </div>
+
+    {% if is_admin %}
+        <hr class="divider">
+
+        <!-- RECENT SYSTEM PAPER TRAIL / ACTIVITY LOG WIDGET (ADMIN ONLY) -->
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom: 14px;">
+            <div>
+                <h3 style="font-size: 1.05rem; margin-bottom: 2px;">Recent System Paper Trail</h3>
+                <p style="font-size: 0.8rem; color: var(--muted-text);">Latest recorded user actions, ETL runs, uploads, and account updates.</p>
+            </div>
+            <a href="{{ url_for('paper_trail_logs') }}" class="btn btn-secondary btn-sm">View Full Paper Trail &rarr;</a>
+        </div>
+
+        {% if not recent_logs %}
+            <div class="alert alert-info">
+                No paper trail events recorded yet. Actions across the system will appear here automatically.
+            </div>
+        {% else %}
+            <div class="table-wrap" style="max-height: 340px;">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>User</th>
+                            <th>Category</th>
+                            <th>Action</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for log in recent_logs %}
+                            <tr>
+                                <td style="color: var(--muted-text); font-family: Consolas, monospace; font-size: 0.78rem;">{{ log.timestamp }}</td>
+                                <td>
+                                    <strong>{{ log.actor_nickname }}</strong>
+                                    <span style="color: var(--muted-text); font-size: 0.76rem;">({{ log.actor_full_name }})</span>
+                                </td>
+                                <td><span class="log-badge log-cat-{{ log.category | lower }}">{{ log.category }}</span></td>
+                                <td><strong>{{ log.action }}</strong></td>
+                                <td style="white-space: normal; min-width: 220px; color: rgba(250,250,250,0.82);">{{ log.details }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    {% endif %}
+{% endblock %}

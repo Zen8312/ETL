@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+
+{% block navbar_title %}System Paper Trail & Audit Logs{% endblock %}
+{% block navbar_subtitle %}Immutable activity log tracking user logins, nickname updates, ETL processing runs, uploads, and downloads.{% endblock %}
+
+{% block content %}
+    <!-- SUMMARY METRICS -->
+    <div class="grid-4" style="margin-bottom: 18px;">
+        <div class="metric-card">
+            <div class="metric-label">Total Logged Events</div>
+            <div class="metric-value" id="ptTotalCount">{{ counts.total }}</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">ETL Pipeline Runs</div>
+            <div class="metric-value" id="ptEtlCount">{{ counts.etl_count }}</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">File & Reference Uploads</div>
+            <div class="metric-value" id="ptUploadCount">{{ counts.upload_count }}</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Active Users Logged</div>
+            <div class="metric-value" id="ptUsersCount">{{ counts.users_count }}</div>
+        </div>
+    </div>
+
+    <!-- FILTER & EXPORT TOOLBAR -->
+    <div class="card" style="margin-bottom: 18px;">
+        <div class="paper-trail-toolbar">
+            <div class="form-group" style="margin-bottom: 0; flex: 2; min-width: 200px;">
+                <label class="form-label" for="ptSearchInput">Search Paper Trail</label>
+                <input
+                    type="text"
+                    id="ptSearchInput"
+                    class="form-control"
+                    placeholder="Filter by action, user, session name, file, or IP..."
+                    oninput="debouncedLoadLogs()"
+                >
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 150px;">
+                <label class="form-label" for="ptCategorySelect">Category</label>
+                <select id="ptCategorySelect" class="form-control" onchange="loadPaperTrailLogs()">
+                    <option value="ALL">All Categories</option>
+                    <option value="AUTH">AUTH (Login / Logout)</option>
+                    <option value="ACCOUNT">ACCOUNT (Nickname Updates)</option>
+                    <option value="ETL">ETL (Subject Matcher &amp; XIX CSV Converter)</option>
+                    <option value="UPLOAD">UPLOAD (CSV & ZIP)</option>
+                    <option value="REFERENCE">REFERENCE (ID CSV Manager)</option>
+                    <option value="DOWNLOAD">DOWNLOAD (Files & Reports)</option>
+                    <option value="SESSION">SESSION (Deletions)</option>
+                </select>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 150px;">
+                <label class="form-label" for="ptActorSelect">User</label>
+                <select id="ptActorSelect" class="form-control" onchange="loadPaperTrailLogs()">
+                    <option value="ALL">All Users</option>
+                    {% for u in users %}
+                        <option value="{{ u.full_name }}">{{ u.nickname }} ({{ u.full_name }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="paper-trail-actions">
+                <button type="button" class="btn btn-secondary" onclick="loadPaperTrailLogs()">Refresh</button>
+                <a href="{{ url_for('download_audit_logs_csv') }}" class="btn btn-primary">Export CSV</a>
+                {% if is_admin %}
+                    <button type="button" class="btn btn-danger" onclick="clearPaperTrailLogs()">Clear Logs</button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- PAPER TRAIL LOGS TABLE -->
+    <div class="card">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 12px;">
+            <h3 style="font-size: 1.02rem; margin: 0;">Audit Log Entries</h3>
+            <span id="ptShowingBadge" style="font-size: 0.78rem; color: var(--muted-text);">Loading...</span>
+        </div>
+
+        <div class="table-wrap" style="max-height: 540px;">
+            <table class="data-table" id="paperTrailTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Timestamp</th>
+                        <th>User</th>
+                        <th>Category</th>
+                        <th>Action</th>
+                        <th>Details</th>
+                        <th>Status</th>
+                        <th>Client IP</th>
+                    </tr>
+                </thead>
+                <tbody id="paperTrailTbody">
+                    <tr>
+                        <td colspan="8" style="text-align:center; padding: 24px; color: var(--muted-text);">
+                            Loading paper trail logs...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let ptTimer = null;
+
+    function debouncedLoadLogs() {
+        clearTimeout(ptTimer);
+        ptTimer = setTimeout(loadPaperTrailLogs, 220);
+    }
+
+    function escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    async function loadPaperTrailLogs() {
+        const search = document.getElementById('ptSearchInput')?.value || '';
+        const category = document.getElementById('ptCategorySelect')?.value || 'ALL';
+        const actor = document.getElementById('ptActorSelect')?.value || 'ALL';
+
+        const params = new URLSearchParams({ search, category, actor, limit: '300' });
+        try {
+            const res = await fetch(`/api/audit_logs?${params}`);
+            const data = await res.json();
+
+            if (data.counts) {
+                document.getElementById('ptTotalCount').textContent = data.counts.total;
+                document.getElementById('ptEtlCount').textContent = data.counts.etl_count;
+                document.getElementById('ptUploadCount').textContent = data.counts.upload_count;
+                document.getElementById('ptUsersCount').textContent = data.counts.users_count;
+            }
+
+            const logs = data.logs || [];
+            document.getElementById('ptShowingBadge').textContent = `Showing ${logs.length} event(s)`;
+
+            const tbody = document.getElementById('paperTrailTbody');
+            if (logs.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8" style="text-align:center; padding: 26px; color: var(--muted-text);">
+                            No paper trail records match your current filter.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = logs.map(item => `
+                <tr>
+                    <td style="color: var(--muted-text); font-family: Consolas, monospace;">#${item.id}</td>
+                    <td style="color: var(--muted-text); font-family: Consolas, monospace; font-size: 0.79rem;">
+                        ${escapeHtml(item.timestamp)}
+                    </td>
+                    <td>
+                        <strong>${escapeHtml(item.actor_nickname)}</strong><br>
+                        <span style="font-size: 0.74rem; color: var(--muted-text);">${escapeHtml(item.actor_full_name)}</span>
+                    </td>
+                    <td>
+                        <span class="log-badge log-cat-${escapeHtml(item.category.toLowerCase())}">
+                            ${escapeHtml(item.category)}
+                        </span>
+                    </td>
+                    <td><strong>${escapeHtml(item.action)}</strong></td>
+                    <td style="white-space: normal; min-width: 240px; max-width: 460px; line-height: 1.4;">
+                        ${escapeHtml(item.details)}
+                    </td>
+                    <td>
+                        <span class="log-status-pill log-status-${escapeHtml(item.status.toLowerCase())}">
+                            ${escapeHtml(item.status)}
+                        </span>
+                    </td>
+                    <td style="font-family: Consolas, monospace; font-size: 0.78rem; color: var(--muted-text);">
+                        ${escapeHtml(item.ip_address)}
+                    </td>
+                </tr>
+            `).join('');
+        } catch (err) {
+            showToast(`Failed to load logs: ${err.message}`, 'error');
+        }
+    }
+
+    async function clearPaperTrailLogs() {
+        if (!confirm('Are you sure you want to clear all Paper Trail logs?')) return;
+        try {
+            const res = await fetch('/api/clear_audit_logs', { method: 'POST' });
+            const data = await res.json();
+            if (data.error) {
+                showToast(data.error, 'error');
+                return;
+            }
+            showToast(`Cleared ${data.deleted} paper trail record(s).`, 'success');
+            loadPaperTrailLogs();
+        } catch (err) {
+            showToast(`Error: ${err.message}`, 'error');
+        }
+    }
+
+    loadPaperTrailLogs();
+</script>
+{% endblock %}

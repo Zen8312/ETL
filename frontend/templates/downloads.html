@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+
+{% block navbar_title %}Downloads & History{% endblock %}
+{% block navbar_subtitle %}Browse past processing sessions, download files, and manage your history.{% endblock %}
+
+{% block content %}
+    {% if not sessions %}
+        <div class="alert alert-info">
+            No processing sessions found. Run a matcher first to generate downloadable files.
+        </div>
+    {% else %}
+        <!-- SUMMARY METRICS -->
+        <div class="grid-3">
+            <div class="metric-card">
+                <div class="metric-label">Total Sessions</div>
+                <div class="metric-value">{{ total_sessions }}</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Total Processed Files</div>
+                <div class="metric-value">{{ total_files }}</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Last Run</div>
+                <div class="metric-value" style="font-size: 1.45rem;">{{ last_run }}</div>
+            </div>
+        </div>
+
+        <hr class="divider">
+
+        <div class="grid-1-2">
+            <!-- LEFT PANEL: STICKY SESSION LIST CARD -->
+            <div class="card sticky-panel">
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 12px;">
+                    <h3 style="font-size: 1.05rem; margin: 0;">Processing Sessions</h3>
+                    <span style="font-size: 0.76rem; color: var(--muted-text); background: var(--c-23); padding: 3px 9px; border-radius: 12px; border: 1px solid var(--c-36);">
+                        {{ total_sessions }}
+                    </span>
+                </div>
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <input type="text" id="sessionFilterInput" class="form-control" placeholder="Filter sessions..." oninput="filterSessions()">
+                </div>
+
+                <div class="session-list" id="sessionListContainer">
+                    {% for s in sessions %}
+                        <button type="button" class="session-item" data-name="{{ s.name }}" onclick="loadSessionDetails('{{ s.name }}', this)">
+                            <div class="session-item-title">{{ s.name }}</div>
+                            <div class="session-item-date">{{ s.date }} • {{ s.file_count }} files</div>
+                        </button>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- RIGHT PANEL: SESSION DETAILS -->
+            <div class="card" id="sessionDetailCard">
+                <div class="alert alert-info" id="selectSessionPrompt" style="margin:0;">
+                    Select a session from the list to view details and download files.
+                </div>
+
+                <div id="sessionDetailContent" style="display:none;">
+                    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom: 14px;">
+                        <div style="min-width:0; flex:1;">
+                            <h3 id="detSessionTitle" style="font-size: 1.15rem; margin-bottom: 4px; word-break: break-all;"></h3>
+                            <p id="detSessionTime" style="font-size: 0.8rem; color: var(--muted-text); margin: 0;"></p>
+                        </div>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="deleteCurrentSession()">
+                            Delete Session
+                        </button>
+                    </div>
+
+                    <div class="grid-3" style="margin-bottom: 16px;">
+                        <div class="metric-card">
+                            <div class="metric-label">Files</div>
+                            <div class="metric-value" id="detFileCount" style="font-size:1.4rem;">0</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Total Size</div>
+                            <div class="metric-value" id="detTotalSize" style="font-size:1.4rem;">0 MB</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Report</div>
+                            <div class="metric-value" id="detHasReport" style="font-size:1.25rem;">-</div>
+                        </div>
+                    </div>
+
+                    <div class="tabs-nav">
+                        <button class="tab-btn active" onclick="switchDetTab(0, this)">Files</button>
+                        <button class="tab-btn" onclick="switchDetTab(1, this)">Report</button>
+                        <button class="tab-btn" onclick="switchDetTab(2, this)">Actions</button>
+                    </div>
+
+                    <!-- FILES TAB -->
+                    <div class="tab-pane active" id="detTab0">
+                        <div id="detFilesList" class="files-scroll-box" style="margin-bottom: 16px;"></div>
+                        <a id="detZipBtn" href="#" class="btn btn-primary btn-block">Download Entire Session as ZIP</a>
+                    </div>
+
+                    <!-- REPORT TAB -->
+                    <div class="tab-pane" id="detTab1">
+                        <pre class="code-box" id="detReportBox" style="margin-bottom: 14px;"></pre>
+                        <a id="detReportDlBtn" href="#" class="btn btn-secondary">Download Report</a>
+                    </div>
+
+                    <!-- ACTIONS TAB -->
+                    <div class="tab-pane" id="detTab2">
+                        <div class="alert alert-warning">
+                            Deleting a session is permanent and cannot be undone.
+                        </div>
+                        <button type="button" class="btn btn-danger" onclick="deleteCurrentSession()">Delete Session Permanently</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- FILE PREVIEW MODAL -->
+    <div class="modal-backdrop" id="filePreviewModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="filePreviewTitle">File Preview</h3>
+                <button class="modal-close" onclick="document.getElementById('filePreviewModal').classList.remove('open')">&times;</button>
+            </div>
+            <div class="modal-body-scroll">
+                <div class="table-wrap" id="filePreviewTableWrap"></div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentSessionName = null;
+
+    function filterSessions() {
+        const q = document.getElementById('sessionFilterInput').value.toLowerCase();
+        document.querySelectorAll('.session-item').forEach(btn => {
+            const name = btn.getAttribute('data-name').toLowerCase();
+            btn.style.display = name.includes(q) ? 'block' : 'none';
+        });
+    }
+
+    function switchDetTab(idx, btnEl) {
+        for (let i = 0; i < 3; i++) {
+            document.getElementById(`detTab${i}`).classList.toggle('active', i === idx);
+        }
+        btnEl.parentElement.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btnEl.classList.add('active');
+    }
+
+    async function loadSessionDetails(sessionName, btnEl) {
+        currentSessionName = sessionName;
+        document.querySelectorAll('.session-item').forEach(b => b.classList.remove('active'));
+        if (btnEl) btnEl.classList.add('active');
+
+        const res = await fetch(`/api/session_details/${encodeURIComponent(sessionName)}`);
+        const data = await res.json();
+        if (data.error) { showToast(data.error, 'error'); return; }
+
+        document.getElementById('selectSessionPrompt').style.display = 'none';
+        document.getElementById('sessionDetailContent').style.display = 'block';
+
+        document.getElementById('detSessionTitle').textContent = data.name;
+        document.getElementById('detSessionTime').textContent = `Processed: ${data.processed_at}`;
+        document.getElementById('detFileCount').textContent = data.file_count;
+        document.getElementById('detTotalSize').textContent = `${data.total_size_mb} MB`;
+        document.getElementById('detHasReport').textContent = data.has_report ? 'Available' : 'None';
+
+        const filesHtml = data.files.map(f => `
+            <div class="file-row">
+                <div class="file-row-name">${f.name}</div>
+                <div class="file-row-actions">
+                    <span class="file-row-size">${f.size_kb} KB</span>
+                    ${f.can_preview ? `<button type="button" class="btn btn-secondary btn-sm" onclick="previewSessionFile('${data.name}', '${f.name}')">Preview</button>` : ''}
+                    <a href="/download/file/${encodeURIComponent(data.name)}/${encodeURIComponent(f.name)}" class="btn btn-secondary btn-sm">Download</a>
+                    <button type="button" class="btn btn-danger btn-sm" onclick="deleteSessionFile('${data.name}', '${f.name}')">Delete</button>
+                </div>
+            </div>
+        `).join('');
+        document.getElementById('detFilesList').innerHTML = filesHtml || '<p>No files found.</p>';
+
+        document.getElementById('detZipBtn').href = `/download/zip/${encodeURIComponent(data.name)}`;
+        document.getElementById('detReportBox').textContent = data.report_content || 'No processing report found for this session.';
+        document.getElementById('detReportDlBtn').href = `/download/report/${encodeURIComponent(data.name)}`;
+        document.getElementById('detReportDlBtn').style.display = data.has_report ? 'inline-flex' : 'none';
+    }
+
+    async function previewSessionFile(sessionName, filename) {
+        const res = await fetch(`/api/preview_session_file/${encodeURIComponent(sessionName)}/${encodeURIComponent(filename)}`);
+        const data = await res.json();
+        if (data.error) { showToast(data.error, 'error'); return; }
+
+        document.getElementById('filePreviewTitle').textContent = `Preview: ${data.filename}`;
+        let html = '<table class="data-table"><thead><tr>' +
+            data.columns.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+        data.rows.forEach(r => {
+            html += '<tr>' + r.map(cell => `<td>${cell}</td>`).join('') + '</tr>';
+        });
+        html += '</tbody></table>';
+        document.getElementById('filePreviewTableWrap').innerHTML = html;
+        document.getElementById('filePreviewModal').classList.add('open');
+    }
+
+    async function deleteCurrentSession() {
+        if (!currentSessionName) return;
+        await deleteSessionByName(null, currentSessionName);
+    }
+
+    async function deleteSessionByName(e, sessionName) {
+        if (e) e.stopPropagation();
+        if (!sessionName) return;
+        if (!confirm(`Are you sure you want to permanently delete session "${sessionName}"?`)) return;
+
+        const res = await fetch(`/api/delete_session/${encodeURIComponent(sessionName)}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+            showToast(`Session "${sessionName}" deleted.`, 'success');
+            setTimeout(() => window.location.reload(), 550);
+        } else {
+            showToast(data.error || 'Deletion failed.', 'error');
+        }
+    }
+
+    async function deleteAllSessions() {
+        if (!confirm('Are you sure you want to permanently delete ALL processing sessions? This cannot be undone.')) return;
+        const res = await fetch('/api/delete_all_sessions', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+            showToast(`Deleted ${data.deleted_count} processing session(s).`, 'success');
+            setTimeout(() => window.location.reload(), 550);
+        } else {
+            showToast(data.error || 'Failed to delete sessions.', 'error');
+        }
+    }
+
+    async function deleteSessionFile(sessionName, filename) {
+        if (!confirm(`Delete file "${filename}" from session "${sessionName}"?`)) return;
+        const res = await fetch(`/api/delete_session_file/${encodeURIComponent(sessionName)}/${encodeURIComponent(filename)}`, {
+            method: 'POST'
+        });
+        const data = await res.json();
+        if (data.success) {
+            showToast(`Deleted "${filename}".`, 'success');
+            const activeBtn = document.querySelector(`.session-item[data-name="${sessionName}"]`);
+            loadSessionDetails(sessionName, activeBtn);
+        } else {
+            showToast(data.error || 'Failed to delete file.', 'error');
+        }
+    }
+</script>
+{% endblock %}

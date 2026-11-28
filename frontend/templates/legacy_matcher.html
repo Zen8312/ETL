@@ -1,0 +1,261 @@
+{% extends "base.html" %}
+
+{% block navbar_title %}XIX CSV Converter{% endblock %}
+{% block navbar_subtitle %}Convert Form XIX promotional lists and cell-based Excel records into standardized CSV tables.{% endblock %}
+
+{% block content %}
+    {% if not school_years %}
+        <div class="alert alert-warning">
+            No School Years found in the data directory. Please upload files in <strong>School Year Upload</strong> first.
+        </div>
+    {% else %}
+        <div class="grid-1-2">
+            <!-- LEFT COLUMN: STICKY TARGET SELECTION -->
+            <div class="card sticky-panel">
+                <h3 style="margin-bottom: 14px; font-size: 1.05rem;">1. Select Target Directory</h3>
+
+                <div class="form-group">
+                    <label class="form-label">School Year</label>
+                    <select id="legSy" class="form-control">
+                        {% for sy in school_years %}
+                            <option value="{{ sy }}">{{ sy }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Semester</label>
+                    <select id="legSem" class="form-control">
+                        <option value="All">All</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Department</label>
+                    <select id="legDept" class="form-control">
+                        <option value="All">All</option>
+                    </select>
+                </div>
+
+                <div class="form-group" id="legCourseGroup" style="display:none;">
+                    <label class="form-label">Course / Target Folder</label>
+                    <select id="legCourse" class="form-control">
+                        <option value="All">All</option>
+                    </select>
+                </div>
+
+                <hr class="divider">
+
+                <h4 style="font-size: 0.92rem; margin-bottom: 8px;">Subject Reference</h4>
+                <label class="checkbox-row">
+                    <input type="checkbox" id="legAutoRef" checked onchange="toggleLegacyRef()">
+                    <span>Auto-detect Subject reference</span>
+                </label>
+
+                <div class="form-group" id="legManualRefGroup" style="display:none; margin-top: 10px;">
+                    <label class="form-label">Select Manual Reference</label>
+                    <select id="legManualRef" class="form-control">
+                        {% for r in all_refs %}
+                            <option value="{{ r }}">{{ r }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <!-- RIGHT COLUMN: STICKY SUMMARY & RUN -->
+            <div class="card sticky-panel">
+                <h3 style="margin-bottom: 14px; font-size: 1.05rem;">2. Process Data</h3>
+
+                <h4 style="font-size: 0.95rem; margin-bottom: 12px; color: var(--light-blue);">Summary Details</h4>
+                <p style="margin-bottom: 8px;"><strong>School Year:</strong> <code id="legTargetStr"></code></p>
+                <p style="margin-bottom: 8px;"><strong>Reference Strategy:</strong> <code id="legRefStrategy"></code></p>
+                <p style="margin-bottom: 14px;"><strong>Total Files:</strong> <code id="legTotalFiles">0</code></p>
+
+                <hr class="divider">
+
+                <button type="button" id="runLegacyBtn" class="btn btn-primary btn-block" onclick="runLegacyPipeline()">
+                    Run XIX CSV Converter
+                </button>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- XIX CSV CONVERTER RESULTS MODAL -->
+    <div class="modal-backdrop" id="legacyResultsModal">
+        <div class="modal-card">
+            <!-- STICKY TOP: HEADER + METRICS -->
+            <div class="modal-header">
+                <h3>XIX CSV Conversion Complete</h3>
+                <button class="modal-close" onclick="document.getElementById('legacyResultsModal').classList.remove('open')">&times;</button>
+            </div>
+
+            <div class="modal-sticky-top">
+                <div class="grid-3" style="margin-bottom: 16px;">
+                    <div class="metric-card">
+                        <div class="metric-label">Files Processed</div>
+                        <div class="metric-value" id="legResFiles" style="font-size:1.5rem;">0 / 0</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">Unique Students</div>
+                        <div class="metric-value" id="legResStudents" style="font-size:1.5rem;">0</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">Total Extracted Rows</div>
+                        <div class="metric-value" id="legResRows" style="font-size:1.5rem;">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SCROLLABLE MIDDLE: UNMATCHED SUBJECTS LIST -->
+            <div class="modal-body-scroll">
+                <div id="legUnmatchedContainer" style="margin-bottom: 8px;"></div>
+            </div>
+
+            <!-- STICKY BOTTOM FOOTER: DOWNLOAD OPTIONS -->
+            <div class="modal-sticky-footer">
+                <hr class="divider" style="margin: 14px 0;">
+                <h4 style="margin-bottom: 12px;">Download Options</h4>
+                <div class="grid-2">
+                    <a id="legDlReportBtn" href="#" class="btn btn-secondary btn-block">Download Report</a>
+                    <a id="legDlZipBtn" href="#" class="btn btn-primary btn-block">Download Session ZIP</a>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentAutoRef = null;
+
+    async function updateLegacyTree(level) {
+        const sy = document.getElementById('legSy')?.value || '';
+        let sem = document.getElementById('legSem')?.value || 'All';
+        let dept = document.getElementById('legDept')?.value || 'All';
+        let course = document.getElementById('legCourse')?.value || 'All';
+
+        if (level === 'sy') { sem = 'All'; dept = 'All'; course = 'All'; }
+        if (level === 'sem') { dept = 'All'; course = 'All'; }
+        if (level === 'dept') { course = 'All'; }
+
+        const params = new URLSearchParams({ school_year: sy, semester: sem, department: dept, specialization: course });
+        const res = await fetch(`/api/scan_tree?${params}`);
+        const data = await res.json();
+
+        const semSel = document.getElementById('legSem');
+        semSel.innerHTML = '<option value="All">All</option>' +
+            data.semesters.map(s => `<option value="${s}" ${s === sem ? 'selected' : ''}>${s}</option>`).join('');
+
+        const deptSel = document.getElementById('legDept');
+        deptSel.innerHTML = '<option value="All">All</option>' +
+            data.departments.map(d => `<option value="${d}" ${d === dept ? 'selected' : ''}>${d}</option>`).join('');
+
+        const courseGroup = document.getElementById('legCourseGroup');
+        const courseSel = document.getElementById('legCourse');
+        if (sem !== 'All' && dept !== 'All' && data.specializations.length > 0) {
+            courseGroup.style.display = 'block';
+            courseSel.innerHTML = '<option value="All">All</option>' +
+                data.specializations.map(c => `<option value="${c}" ${c === course ? 'selected' : ''}>${c}</option>`).join('');
+        } else {
+            courseGroup.style.display = 'none';
+            courseSel.innerHTML = '<option value="All">All</option>';
+        }
+
+        currentAutoRef = data.auto_ref;
+        const parts = [sy];
+        if (sem !== 'All') {
+            parts.push(sem);
+            if (dept !== 'All') {
+                parts.push(dept);
+                if (course !== 'All' && course !== dept) parts.push(course);
+            }
+        }
+        document.getElementById('legTargetStr').textContent = parts.join(' ').toUpperCase();
+        document.getElementById('legTotalFiles').textContent = (data.files || []).length;
+        document.getElementById('runLegacyBtn').disabled = (data.files || []).length === 0;
+        updateRefStrategyLabel();
+    }
+
+    function updateRefStrategyLabel() {
+        const auto = document.getElementById('legAutoRef').checked;
+        const label = document.getElementById('legRefStrategy');
+        if (auto) {
+            label.textContent = currentAutoRef ? `${currentAutoRef} (Auto-Detect)` : 'Auto-Detect per file';
+        } else {
+            const manual = document.getElementById('legManualRef')?.value;
+            label.textContent = manual ? `${manual} (Manual Override)` : 'None';
+        }
+    }
+
+    function toggleLegacyRef() {
+        const auto = document.getElementById('legAutoRef').checked;
+        document.getElementById('legManualRefGroup').style.display = auto ? 'none' : 'block';
+        updateRefStrategyLabel();
+    }
+
+    async function runLegacyPipeline() {
+        const btn = document.getElementById('runLegacyBtn');
+        btn.disabled = true;
+        showToast('Converting Form XIX files to CSV... Please wait.', 'loading', 0);
+
+        const payload = {
+            school_year: document.getElementById('legSy').value,
+            semester: document.getElementById('legSem').value,
+            department: document.getElementById('legDept').value,
+            course: document.getElementById('legCourse').value,
+            auto_detect: document.getElementById('legAutoRef').checked,
+            manual_ref: document.getElementById('legManualRef')?.value || null
+        };
+
+        try {
+            const res = await fetch('/api/run_legacy_matcher', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            btn.disabled = false;
+
+            if (data.error) {
+                showToast(data.error, 'error');
+                return;
+            }
+
+            showToast('XIX CSV Conversion Completed Successfully!', 'success');
+
+            document.getElementById('legResFiles').textContent = `${data.stats.successful_files} / ${data.stats.total_files}`;
+            document.getElementById('legResStudents').textContent = data.stats.total_unique_students.toLocaleString();
+            document.getElementById('legResRows').textContent = data.stats.total_records.toLocaleString();
+
+            const unBox = document.getElementById('legUnmatchedContainer');
+            if (data.total_unmatched > 0) {
+                let details = '';
+                for (const [course, subs] of Object.entries(data.unmatched_by_course)) {
+                    details += `<div style="margin-top:8px;"><strong>Course: ${course}</strong><ul style="padding-left:18px;font-size:0.83rem;">` +
+                        subs.map(s => `<li><code>${s.subject}</code> <em>(Seen in ${s.file_count} files)</em></li>`).join('') +
+                        `</ul></div>`;
+                }
+                unBox.innerHTML = `<div class="alert alert-warning">Found <strong>${data.total_unmatched}</strong> unique unmatched subjects:${details}</div>`;
+            } else {
+                unBox.innerHTML = `<div class="alert alert-success">All subjects were matched and normalized perfectly.</div>`;
+            }
+
+            document.getElementById('legDlReportBtn').href = `/download/report/${encodeURIComponent(data.session_name)}`;
+            document.getElementById('legDlZipBtn').href = `/download/zip/${encodeURIComponent(data.session_name)}`;
+            document.getElementById('legacyResultsModal').classList.add('open');
+        } catch (err) {
+            btn.disabled = false;
+            showToast(`Error: ${err.message}`, 'error');
+        }
+    }
+
+    if (document.getElementById('legSy')) {
+        document.getElementById('legSy').addEventListener('change', () => updateLegacyTree('sy'));
+        document.getElementById('legSem').addEventListener('change', () => updateLegacyTree('sem'));
+        document.getElementById('legDept').addEventListener('change', () => updateLegacyTree('dept'));
+        document.getElementById('legCourse').addEventListener('change', () => updateLegacyTree('course'));
+        document.getElementById('legManualRef')?.addEventListener('change', updateRefStrategyLabel);
+        updateLegacyTree('sy');
+    }
+</script>
+{% endblock %}

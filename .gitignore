@@ -1,0 +1,43 @@
+# ==============================================================================
+# SKWELA (Wela) — Git Ignore Rules
+# ==============================================================================
+
+# Virtual Environment & Python Bytecode
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+
+# Student Data, CSVs, Excel Files & Databases (Never upload raw/processed data)
+*.csv
+*.xls
+*.xlsx
+*.xlsm
+*.db
+*.sqlite
+*.sqlite3
+
+# Data Directories (Keep folder structure via .gitkeep only)
+backend/data/processed/*
+!backend/data/processed/.gitkeep
+backend/data/raw/auth/*
+!backend/data/raw/auth/.gitkeep
+backend/data/raw/customer/*
+!backend/data/raw/customer/.gitkeep
+backend/data/raw/school_years/*
+!backend/data/raw/school_years/.gitkeep
+backend/data/raw/references/ID_NUMBER/*
+!backend/data/raw/references/ID_NUMBER/.gitkeep
+backend/data/raw/references/SUBJECT/*
+!backend/data/raw/references/SUBJECT/.gitkeep
+
+# OS & Editor Temporary Files
+.DS_Store
+Thumbs.db
+~$*
+*.log
+*.tmp
