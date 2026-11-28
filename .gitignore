@@ -36,8 +36,13 @@ backend/data/raw/references/SUBJECT/*
 !backend/data/raw/references/SUBJECT/.gitkeep
 
 # OS & Editor Temporary Files
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
 ~$*
 *.log
 *.tmp
+
+# Archived Jupyter Notebooks (contain historical test outputs)
+backend/notebooks/
