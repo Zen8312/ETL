@@ -111,13 +111,33 @@
                 <div id="legUnmatchedContainer" style="margin-bottom: 8px;"></div>
             </div>
 
-            <!-- STICKY BOTTOM FOOTER: DOWNLOAD OPTIONS -->
+            <!-- STICKY BOTTOM FOOTER: REPORT & DOWNLOAD OPTIONS -->
             <div class="modal-sticky-footer">
                 <hr class="divider" style="margin: 14px 0;">
-                <h4 style="margin-bottom: 12px;">Download Options</h4>
+                <h4 style="margin-bottom: 12px;">Report &amp; Export Options</h4>
                 <div class="grid-2">
-                    <a id="legDlReportBtn" href="#" class="btn btn-secondary btn-block">Download Report</a>
+                    <button type="button" id="legViewReportBtn" class="btn btn-secondary btn-block" onclick="openLegacyReportViewerModal()">View Report</button>
                     <a id="legDlZipBtn" href="#" class="btn btn-primary btn-block">Download Session ZIP</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- XIX CONVERTER REPORT VIEWER MODAL -->
+    <div class="modal-backdrop" id="legacyReportViewerModal">
+        <div class="modal-card" style="max-width: 820px;">
+            <div class="modal-header">
+                <h3>XIX CSV Converter Report</h3>
+                <button class="modal-close" onclick="document.getElementById('legacyReportViewerModal').classList.remove('open')">&times;</button>
+            </div>
+            <div class="modal-body-scroll">
+                <pre id="legReportViewerContent" style="margin: 0; padding: 14px; background: var(--c-23); border: 1px solid var(--c-36); border-radius: 10px; font-family: 'Consolas', 'Courier New', monospace; font-size: 0.82rem; line-height: 1.5; color: var(--text-color); white-space: pre-wrap; word-break: break-word; max-height: 55vh; overflow-y: auto;"></pre>
+            </div>
+            <div class="modal-sticky-footer">
+                <hr class="divider" style="margin: 14px 0;">
+                <div class="grid-2">
+                    <button type="button" class="btn btn-secondary btn-block" onclick="copyLegacyReportText()">Copy Report</button>
+                    <a id="legDlReportBtn" href="#" class="btn btn-primary btn-block">Download Report (.txt)</a>
                 </div>
             </div>
         </div>
@@ -240,6 +260,8 @@
                 unBox.innerHTML = `<div class="alert alert-success">All subjects were matched and normalized perfectly.</div>`;
             }
 
+            window._latestLegacyReportText = data.report_text || 'No report content available.';
+            document.getElementById('legReportViewerContent').textContent = window._latestLegacyReportText;
             document.getElementById('legDlReportBtn').href = `/download/report/${encodeURIComponent(data.session_name)}`;
             document.getElementById('legDlZipBtn').href = `/download/zip/${encodeURIComponent(data.session_name)}`;
             document.getElementById('legacyResultsModal').classList.add('open');
@@ -247,6 +269,21 @@
             btn.disabled = false;
             showToast(`Error: ${err.message}`, 'error');
         }
+    }
+
+    function openLegacyReportViewerModal() {
+        document.getElementById('legReportViewerContent').textContent = window._latestLegacyReportText || 'No report content available.';
+        document.getElementById('legacyReportViewerModal').classList.add('open');
+    }
+
+    function copyLegacyReportText() {
+        const text = window._latestLegacyReportText || '';
+        if (!text) return;
+        navigator.clipboard?.writeText(text).then(() => {
+            showToast('Report copied to clipboard.', 'success');
+        }).catch(() => {
+            showToast('Could not copy report text.', 'warning');
+        });
     }
 
     if (document.getElementById('legSy')) {

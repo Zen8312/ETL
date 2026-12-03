@@ -966,6 +966,7 @@ def api_run_subject_matcher():
                 return jsonify({"error": "Selected Subject Reference file does not exist."}), 400
             etl.normalizer.load_reference_subjects(subj_ref_path)
             etl.reference_file = subj_ref_path
+            etl.reference_files_used.append(subj_ref_path.name)
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         username = session.get("username", "default_user")
@@ -996,12 +997,48 @@ def api_run_subject_matcher():
             if auto_detect_refs:
                 etl.normalizer.save_learned_memory()
                 etl.normalizer = SubjectNormalizer()
-                course_target = extract_course_from_filename(file.name)
-                refs = get_applicable_references(course_target)
+                # Try filename first, then fall back to parent folder(s) / selected specialization / department
+                candidate_targets = []
+                fn_course = extract_course_from_filename(file.name)
+                if fn_course:
+                    candidate_targets.append(fn_course)
+                for folder_hint in [file.parent.name, file.parent.parent.name, spec, dept]:
+                    if folder_hint and folder_hint != "All":
+                        mapped = extract_course_from_filename(folder_hint)
+                        for cand in (mapped, folder_hint):
+                            if cand and cand not in candidate_targets:
+                                candidate_targets.append(cand)
+                # Map department-level folders that correspond to a single program
+                dept_default_map = {"CCS": "BSIT", "CJE": "BSCRIM", "PSYCHOLOGY": "Psychology"}
+                for folder_hint in [file.parent.name, dept]:
+                    if folder_hint and folder_hint.upper() in dept_default_map:
+                        mapped_default = dept_default_map[folder_hint.upper()]
+                        if mapped_default not in candidate_targets:
+                            candidate_targets.append(mapped_default)
+
+                refs = []
+                for cand in candidate_targets:
+                    refs = get_applicable_references(cand)
+                    if refs:
+                        break
+
                 if refs:
-                    for ref in reversed(refs):
-                        etl.normalizer.load_reference_subjects(ref)
-                    etl.reference_file = refs[0]
+                    # Load chronologically (oldest -> newest) with merge=True so newest prospectus
+                    # takes precedence while older codes remain available as fallback
+                    for ref in refs:
+                        etl.normalizer.load_reference_subjects(ref, merge=True)
+                        if ref.name not in etl.reference_files_used:
+                            etl.reference_files_used.append(ref.name)
+                    etl.reference_file = refs[-1]
+                else:
+                    etl.reference_file = None
+                    etl.missing_reference_files.append(
+                        {
+                            "file": file.name,
+                            "detected": fn_course or file.parent.name,
+                            "folder": file.parent.name,
+                        }
+                    )
 
             success, avg_count, final_count, unmatched, id_matches, id_no_matches, unmatched_rows = etl.process_file(
                 file, etl.normalizer.reference_subjects, output_dir, apply_id_matching
@@ -1038,7 +1075,7 @@ def api_run_subject_matcher():
                 f"Processed {processed_count}/{len(selected_files)} file(s) in {sy} "
                 f"({total_rows} rows, {match_rate}% match rate, {total_id_matches} ID matches) -> {output_dir.name}"
             ),
-            status="SUCCESS",
+            status="SUCCESS" if processed_count > 0 else "WARNING",
         )
 
         return jsonify(
@@ -1046,6 +1083,9 @@ def api_run_subject_matcher():
                 "success": True,
                 "session_name": output_dir.name,
                 "processed_count": processed_count,
+                "failed_count": len(etl.failed_files),
+                "failed_files": etl.failed_files,
+                "missing_reference_files": etl.missing_reference_files,
                 "total_files": len(selected_files),
                 "total_rows": total_rows,
                 "matched_rows": matched_rows,
@@ -1116,6 +1156,14 @@ def api_run_legacy_matcher():
         status="SUCCESS",
     )
 
+    report_file_path = results["output_dir"] / "processing_report.txt"
+    legacy_report_text = ""
+    if report_file_path.exists():
+        try:
+            legacy_report_text = report_file_path.read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            legacy_report_text = ""
+
     return jsonify(
         {
             "success": True,
@@ -1123,6 +1171,7 @@ def api_run_legacy_matcher():
             "stats": results["stats"],
             "total_unmatched": total_unmatched,
             "unmatched_by_course": unmatched_serialized,
+            "report_text": legacy_report_text,
         }
     )
 

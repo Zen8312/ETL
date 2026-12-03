@@ -132,7 +132,11 @@ class LegacyETLProcessor:
                 return self._load_ref_file_as_dict(ref_path), ref_filename
             except Exception:
                 return {}, f"{ref_filename} (Load Failed)"
-        return {}, "None Found"
+        return {}, (
+            f"NO Subject Reference Detected for '{course or 'Unknown'}' — "
+            f"Upload or rename the Subject Reference file based on the needed data and format "
+            f"(e.g., '{course or 'COURSE'} 2025-2026.csv')"
+        )
 
     def load_explicit_reference(self, ref_path):
         if not ref_path or not os.path.exists(ref_path): return None

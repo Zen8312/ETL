@@ -15,6 +15,7 @@ from typing import Dict, Any, List, Tuple
 from ..core.subject_normalizer import SubjectNormalizer
 from ..core.student_id_matcher import StudentIDMatcher
 from ..core.file_scanner import FileScanner
+from ..core.data_cleaner import DataCleaner
 from ..config.paths import PathConfig
 
 class UnmatchedStudentExporter:
@@ -272,6 +273,9 @@ class SubjectMatcherETL:
         # Detailed tracking for better reporting
         self.detailed_unmatched_subjects = []
         self.detailed_unmatched_students = []
+        self.failed_files = []
+        self.reference_files_used = []
+        self.missing_reference_files = []
         
         self.processing_stats = {
             'total_files': 0, 'successful': 0, 'failed': 0,
@@ -328,6 +332,76 @@ class SubjectMatcherETL:
             except ValueError:
                 pass
     
+    def _parse_form_xix_dataframe(self, input_file: Path) -> pd.DataFrame:
+        """
+        Parse raw Form XIX promotional list sheets (stacked student/subject layout)
+        into a standardized flat DataFrame ready for Subject Matching and Student ID Matching.
+        """
+        if input_file.suffix.lower() == '.csv':
+            raw_sheets = None
+            for enc in ['utf-8-sig', 'utf-8', 'latin-1', 'iso-8859-1', 'cp1252']:
+                try:
+                    raw_sheets = {'Sheet1': pd.read_csv(input_file, header=None, encoding=enc)}
+                    break
+                except (UnicodeDecodeError, UnicodeError):
+                    continue
+            if raw_sheets is None:
+                return pd.DataFrame()
+        else:
+            raw_sheets = pd.read_excel(input_file, sheet_name=None, header=None)
+
+        extracted_rows = []
+        for _, raw_df in raw_sheets.items():
+            if raw_df is None or raw_df.empty:
+                continue
+
+            current_student_id = None
+            current_student_parsed = None
+            row_count = len(raw_df)
+
+            for i in range(row_count):
+                row = raw_df.iloc[i]
+                if len(row) > 3 and pd.notna(row.iloc[3]) and i > 0:
+                    cell_value = str(row.iloc[3]).strip()
+                    cell_clean = re.sub(r'\.0$', '', cell_value)
+                    if re.match(r'^[\d\-]+$', cell_clean) and len(cell_clean) >= 4:
+                        prev_row = raw_df.iloc[i - 1]
+                        if len(prev_row) > 3 and pd.notna(prev_row.iloc[3]):
+                            student_name = str(prev_row.iloc[3]).strip()
+                            current_student_id = cell_clean
+                            current_student_parsed = DataCleaner.parse_student_name(student_name)
+
+                subject_val = row.iloc[9] if len(row) > 9 and pd.notna(row.iloc[9]) else None
+                if subject_val is not None and current_student_id and current_student_parsed:
+                    raw_subject = str(subject_val).strip()
+                    if not raw_subject or raw_subject.upper() in ('SUBJECT', 'SUBJECTS', 'TOTAL', 'TOTAL UNITS'):
+                        continue
+                    grade_val = row.iloc[12] if len(row) > 12 else None
+                    units_val = row.iloc[14] if len(row) > 14 else None
+
+                    extracted_rows.append({
+                        'Student ID': '',
+                        'CRMC STUDENT ID': current_student_id,
+                        'First Name': current_student_parsed.get('first_name', ''),
+                        'Middle Name': current_student_parsed.get('middle_name', ''),
+                        'Last Name': current_student_parsed.get('last_name', ''),
+                        'Subject Name': raw_subject,
+                        'Grade': DataCleaner.format_grade(grade_val),
+                        'Units': DataCleaner.format_units(units_val),
+                        'Quarter': 'Average',
+                    })
+
+        return pd.DataFrame(extracted_rows)
+
+    def _find_subject_column(self, df: pd.DataFrame):
+        """Find subject code/name column in a flat DataFrame."""
+        for col in df.columns:
+            col_str = str(col).strip()
+            col_up = col_str.upper()
+            if 'Subject Name' in col_str or 'SUBJECT' in col_up or col_up in ('SUBJECTID', 'SUBJ', 'SUBJ CODE', 'SUBJECT CODE'):
+                return col
+        return None
+
     def process_file(self, input_file, reference_df, output_dir, apply_id_matching=True):
         try:
             if self.unmatched_exporter is None:
@@ -335,7 +409,7 @@ class SubjectMatcherETL:
                 self.unmatched_exporter = UnmatchedStudentExporter(school_year=school_year)
             
             if input_file.suffix.lower() == '.csv':
-                encodings = ['utf-8', 'latin-1', 'iso-8859-1', 'cp1252', 'utf-16']
+                encodings = ['utf-8-sig', 'utf-8', 'latin-1', 'iso-8859-1', 'cp1252', 'utf-16']
                 df = None
                 for encoding in encodings:
                     try:
@@ -350,22 +424,46 @@ class SubjectMatcherETL:
                 non_empty = [s for s in sheets.values() if s is not None and not s.empty]
                 df = pd.concat(non_empty, ignore_index=True) if non_empty else pd.DataFrame()
             
+            # Normalize column names to strings so numeric headers never crash .upper()
+            df.columns = [str(col) for col in df.columns]
+
+            subject_col = self._find_subject_column(df)
+
+            # Auto-detect & extract raw Form XIX promotional lists when no flat Subject header is present
+            if not subject_col:
+                form_xix_df = self._parse_form_xix_dataframe(input_file)
+                if not form_xix_df.empty:
+                    df = form_xix_df
+                    subject_col = self._find_subject_column(df)
+                else:
+                    cols_preview = ", ".join(df.columns.tolist()[:8])
+                    raise ValueError(
+                        f"No subject column found in {input_file.name} "
+                        f"(detected columns: {cols_preview or 'None'}). "
+                        f"Expected a 'Subject Name'/'Subject' column or a valid Form XIX promotional list."
+                    )
+
             original_rows = len(df)
             self.processing_stats['total_rows'] += original_rows
             
             # --- START DATA CLEANING & ID IMPUTATION ---
-            id_cols = [col for col in df.columns if 'ID' in col.upper()]
-            id_col = id_cols[0] if id_cols else None
+            id_cols = [col for col in df.columns if 'ID' in str(col).upper()]
+            # Prefer CRMC ID column for imputation if present, otherwise first ID column
+            crmc_cols = [col for col in id_cols if 'CRMC' in str(col).upper()]
+            id_col = crmc_cols[0] if crmc_cols else (id_cols[0] if id_cols else None)
             
-            fn_cols = [col for col in df.columns if 'FIRST' in col.upper() and 'NAME' in col.upper()]
-            ln_cols = [col for col in df.columns if 'LAST' in col.upper() and 'NAME' in col.upper()]
+            fn_cols = [col for col in df.columns if 'FIRST' in str(col).upper() and 'NAME' in str(col).upper()]
+            ln_cols = [col for col in df.columns if 'LAST' in str(col).upper() and 'NAME' in str(col).upper()]
             fn_col = fn_cols[0] if fn_cols else ('First Name' if 'First Name' in df.columns else None)
             ln_col = ln_cols[0] if ln_cols else ('Last Name' if 'Last Name' in df.columns else None)
 
             if id_col:
+                # Cast to object so pandas 2.x/3.x never raises strict dtype assignment errors
+                df[id_col] = df[id_col].astype(object)
                 # Remove '.0' suffixes caused by Excel float conversions
-                df[id_col] = df[id_col].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-                df[id_col] = df[id_col].replace(['nan', 'NaN', 'None', ''], pd.NA)
+                cleaned_ids = df[id_col].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+                cleaned_ids = cleaned_ids.replace(['nan', 'NaN', 'None', '<NA>', ''], pd.NA)
+                df[id_col] = cleaned_ids.astype(object)
 
                 # Impute missing IDs by matching First and Last Name within the same dataset
                 if fn_col and ln_col:
@@ -375,7 +473,7 @@ class SubjectMatcherETL:
                         for _, row in valid_rows.iterrows():
                             fn = str(row[fn_col]).strip().upper()
                             ln = str(row[ln_col]).strip().upper()
-                            if fn not in ['NAN', 'NONE', ''] and ln not in ['NAN', 'NONE', '']:
+                            if fn not in ['NAN', 'NONE', '<NA>', ''] and ln not in ['NAN', 'NONE', '<NA>', '']:
                                 name_key = f"{fn}_{ln}"
                                 if name_key not in name_id_map:
                                     name_id_map[name_key] = row[id_col]
@@ -389,15 +487,9 @@ class SubjectMatcherETL:
                                 df.at[idx, id_col] = name_id_map[name_key]
             # --- END DATA CLEANING & ID IMPUTATION ---
 
-            subject_col = None
-            for col in df.columns:
-                if 'Subject Name' in col or 'SUBJECT' in col.upper():
-                    subject_col = col
-                    break
-            
-            if not subject_col:
-                raise ValueError(f"No subject column found in {input_file.name}")
-            
+            # Ensure subject_col has object dtype for safe string assignment across pandas versions
+            df[subject_col] = df[subject_col].astype(object)
+
             unmatched_mask = []
             unmatched_subjects_list = []
             matched_count = 0
@@ -409,6 +501,9 @@ class SubjectMatcherETL:
                     continue
                     
                 subject_str = str(subject).strip()
+                if not subject_str:
+                    unmatched_mask.append(False)
+                    continue
                 normalized = self.normalizer.normalize_code(subject_str)
                 
                 if normalized in self.normalizer.subject_mappings:
@@ -434,7 +529,7 @@ class SubjectMatcherETL:
                 self.processing_stats['unmatched_subjects'].add(subject)
             
             unmatched_df = df[unmatched_mask].copy() if any(unmatched_mask) else pd.DataFrame()
-            matched_df = df[~pd.Series(unmatched_mask)].copy() if any(unmatched_mask) else df.copy()
+            matched_df = df[~pd.Series(unmatched_mask, index=df.index)].copy() if any(unmatched_mask) else df.copy()
             
             id_matches = []
             id_no_matches = []
@@ -502,6 +597,7 @@ class SubjectMatcherETL:
             
         except Exception as e:
             self.processing_stats['failed'] += 1
+            self.failed_files.append({'file': input_file.name, 'error': str(e)})
             return False, 0, 0, [str(e)], [], [], 0
     
 # Add 'username' as a parameter with a default fallback
@@ -520,6 +616,9 @@ class SubjectMatcherETL:
         
         self.detailed_unmatched_subjects = []
         self.detailed_unmatched_students = []
+        self.failed_files = []
+        self.reference_files_used = []
+        self.missing_reference_files = []
         
         self.processing_stats = {
             'total_files': 0, 'successful': 0, 'failed': 0,
@@ -580,8 +679,24 @@ class SubjectMatcherETL:
         report.append("System Developer: Zino")
         report.append("=" * 80)
         report.append(f"Timestamp: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-        report.append(f"Subject Reference File: {self.reference_file.name if self.reference_file else 'N/A'}")
-        if self.id_reference_file: 
+
+        unique_refs_used = []
+        for r in self.reference_files_used:
+            if r and r not in unique_refs_used:
+                unique_refs_used.append(r)
+        if not unique_refs_used and self.reference_file:
+            unique_refs_used.append(self.reference_file.name)
+
+        if unique_refs_used:
+            report.append(f"Subject Reference File(s): {', '.join(unique_refs_used)}")
+        else:
+            report.append(
+                "Subject Reference File: NO Subject Reference Detected. "
+                "Upload or rename the Subject Reference file based on the needed data and format "
+                "(e.g., 'BSA 2025-2026.csv', 'BSIT 2025-2026.csv', 'BSBA-FM 2025-2026.csv')."
+            )
+
+        if self.id_reference_file:
             report.append(f"Student ID Reference File: {self.id_reference_file.name}")
         report.append("-" * 80)
         
@@ -597,11 +712,42 @@ class SubjectMatcherETL:
             report.append(f"   Student ID Matches: {id_matches}")
             report.append(f"   Student ID Unmatched: {id_no_matches}")
 
+        if self.missing_reference_files:
+            report.append("\n" + "=" * 80)
+            report.append("⚠️ MISSING SUBJECT REFERENCE NOTICE")
+            report.append("=" * 80)
+            report.append(
+                "   NO Subject Reference Detected for the following file(s).\n"
+                "   Upload or rename the file in 'Upload File -> Subject Reference' based on the\n"
+                "   needed course/program and School Year format (e.g., 'COURSE YYYY-YYYY.csv'):"
+            )
+            for item in self.missing_reference_files:
+                detected_label = item.get('detected') or item.get('folder') or 'UNKNOWN_COURSE'
+                report.append(
+                    f"   ⚠️ {item.get('file', 'Unknown')} "
+                    f"(Detected Course/Folder: {detected_label} -> Expected e.g. '{detected_label} 2025-2026.csv')"
+                )
+
+        if self.failed_files:
+            report.append("\n" + "=" * 80)
+            report.append("❌ FAILED FILES & ERROR DETAILS")
+            report.append("=" * 80)
+            for fail in self.failed_files:
+                report.append(f"\n📄 File: {fail.get('file', 'Unknown')}")
+                report.append(f"   ❌ Reason: {fail.get('error', 'Unknown error')}")
+
         report.append("\n" + "=" * 80)
         report.append("⚠️ DETAILED UNMATCHED SUBJECTS (Grouped by File)")
         report.append("=" * 80)
         
-        if self.detailed_unmatched_subjects:
+        if self.processing_stats['successful'] == 0:
+            report.append("\n   ❌ No files were successfully processed. Review the FAILED FILES section above.")
+        elif not unique_refs_used and not self.detailed_unmatched_subjects:
+            report.append(
+                "\n   ⚠️ NO Subject Reference Detected. Upload or rename the Subject Reference file "
+                "based on the needed data and format."
+            )
+        elif self.detailed_unmatched_subjects:
             file_groups = {}
             for item in self.detailed_unmatched_subjects:
                 f_name = item['file']
@@ -615,13 +761,15 @@ class SubjectMatcherETL:
                 for subj in sorted(subjects):
                     report.append(f"   ❌ {subj}")
         else:
-            report.append("\n   ✅ All subjects matched perfectly across all files.")
+            report.append("\n   ✅ All subjects matched perfectly across all processed files.")
 
         if self.id_reference_file:
             report.append("\n" + "=" * 80)
             report.append("⚠️ DETAILED UNMATCHED STUDENT IDs (Grouped by File)")
             report.append("=" * 80)
-            if self.detailed_unmatched_students:
+            if self.processing_stats['successful'] == 0:
+                report.append("\n   ❌ No files were successfully processed. Student ID matching did not run.")
+            elif self.detailed_unmatched_students:
                 report.append("Possible Diagnostics / Issues:")
                 report.append(" - 'Missing ID': The ID column was entirely blank in the source file.")
                 report.append(" - 'Not in Reference': ID was present (or name found), but could not be matched against reference database.\n")
@@ -648,6 +796,8 @@ class SubjectMatcherETL:
                             issue = "Missing ID" if not crmc_id else "Not in Reference"
                             display_id = crmc_id if crmc_id else "[BLANK]"
                             report.append(f"   👤 {ln}, {fn} | ID: {display_id} | Issue: {issue}")
+            elif id_matches == 0 and self.processing_stats['matched_rows'] == 0:
+                report.append("\n   ⚠️ Student ID matching did not run because 0 subject rows were matched.")
             else:
                 report.append("\n   ✅ All student IDs matched successfully.")
 

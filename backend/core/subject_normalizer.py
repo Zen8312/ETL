@@ -87,17 +87,28 @@ class SubjectNormalizer:
         self.learning_cache[original] = code
         return code
 
-    def load_reference_subjects(self, reference_file: Path):
-        """Load and process reference subjects"""
+    def load_reference_subjects(self, reference_file: Path, merge: bool = False):
+        """Load and process reference subjects. Set merge=True to layer references chronologically."""
         try:
-            if reference_file.suffix.lower() in ['.xlsx', '.xls']:
+            suffix = reference_file.suffix.lower()
+            if suffix in ['.xlsx', '.xls', '.xlsm']:
                 df = pd.read_excel(reference_file)
-            elif reference_file.suffix.lower() == '.csv':
-                df = pd.read_csv(reference_file)
+            elif suffix == '.csv':
+                df = None
+                for enc in ['utf-8-sig', 'utf-8', 'latin-1', 'cp1252']:
+                    try:
+                        df = pd.read_csv(reference_file, encoding=enc)
+                        break
+                    except (UnicodeDecodeError, UnicodeError):
+                        continue
+                if df is None:
+                    return None
             else:
                 return None
 
             df = df.copy()
+            if len(df.columns) < 2:
+                return None
             df.columns = ['Subject_Code', 'Subject_Name'] + list(df.columns[2:])
 
             df['Subject_Code'] = df['Subject_Code'].fillna("").astype(str)
@@ -105,8 +116,18 @@ class SubjectNormalizer:
             df['Normalized_Code'] = df['Subject_Code'].apply(self.normalize_code)
             df = df[df['Normalized_Code'] != ""]
 
-            self.reference_subjects = df
-            self.subject_mappings = dict(zip(df['Normalized_Code'], df['Subject_Name']))
+            new_mappings = dict(zip(df['Normalized_Code'], df['Subject_Name']))
+            if merge and self.subject_mappings:
+                self.subject_mappings.update(new_mappings)
+                if self.reference_subjects is not None:
+                    self.reference_subjects = pd.concat(
+                        [self.reference_subjects, df], ignore_index=True
+                    ).drop_duplicates(subset=['Normalized_Code'], keep='last')
+                else:
+                    self.reference_subjects = df
+            else:
+                self.reference_subjects = df
+                self.subject_mappings = new_mappings
 
             return df
 
