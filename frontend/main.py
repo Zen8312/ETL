@@ -192,6 +192,8 @@ def login_required(f):
     def decorated(*args, **kwargs):
         if not is_client_authenticated():
             session.clear()
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Session expired. Please sign in again.", "auth_required": True}), 401
             return redirect(url_for("login"))
         return f(*args, **kwargs)
     return decorated
@@ -2055,9 +2057,12 @@ def api_clear_audit_logs():
 @app.route("/api/update_status")
 @login_required
 def api_update_status():
-    force = request.args.get("force", "0") == "1"
-    status = auto_updater.check_for_updates(fetch_remote=True) if force else auto_updater.get_cached_status()
-    return jsonify(status)
+    try:
+        force = request.args.get("force", "0") == "1"
+        status = auto_updater.check_for_updates(fetch_remote=True) if force else auto_updater.get_cached_status()
+        return jsonify(status)
+    except Exception as e:
+        return jsonify({"error": f"Update check error: {str(e)}", "update_available": False}), 200
 
 
 @app.route("/api/apply_update", methods=["POST"])

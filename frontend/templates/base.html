@@ -708,11 +708,35 @@
                 banner.textContent = 'Checking GitHub repository for new commits...';
             }
             try {
-                const res = await fetch(`/api/update_status?force=${force ? '1' : '0'}`);
+                const res = await fetch(`/api/update_status?force=${force ? '1' : '0'}`, {
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin'
+                });
+                const ct = res.headers.get('content-type') || '';
+                if (res.status === 401 || res.redirected || !ct.includes('application/json')) {
+                    if (force) {
+                        showToast('Session expired — please sign in again to check for updates.', 'warning');
+                        setTimeout(() => { window.location.href = '/login'; }, 1000);
+                    }
+                    return;
+                }
                 const data = await res.json();
+                if (data.auth_required) {
+                    if (force) {
+                        showToast('Session expired — redirecting to Sign In...', 'warning');
+                        setTimeout(() => { window.location.href = '/login'; }, 1000);
+                    }
+                    return;
+                }
                 renderGitHubUpdateState(data, autoPrompt);
             } catch (err) {
-                if (force) showToast(`Update check failed: ${err.message}`, 'error');
+                if (force) {
+                    if (banner) {
+                        banner.className = 'alert alert-warning';
+                        banner.textContent = `Could not check GitHub: ${err.message}`;
+                    }
+                    showToast(`Update check failed: ${err.message}`, 'error');
+                }
             }
         }
 
@@ -724,7 +748,18 @@
             if (overlay) overlay.classList.add('active');
 
             try {
-                const res = await fetch('/api/apply_update', { method: 'POST' });
+                const res = await fetch('/api/apply_update', {
+                    method: 'POST',
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin'
+                });
+                const ct = res.headers.get('content-type') || '';
+                if (res.status === 401 || res.redirected || !ct.includes('application/json')) {
+                    if (overlay) overlay.classList.remove('active');
+                    showToast('Session expired — please sign in again to install updates.', 'warning');
+                    setTimeout(() => { window.location.href = '/login'; }, 1000);
+                    return;
+                }
                 const data = await res.json();
                 if (!res.ok || data.error || !data.success) {
                     if (overlay) overlay.classList.remove('active');

@@ -102,10 +102,14 @@ class GitHubAutoUpdater:
             status["remote_url"] = remote_res.stdout.strip()
 
             if fetch_remote:
-                fetch_res = self._run_git(["fetch", "origin", status["branch"]], timeout=25)
+                refspec = f"+refs/heads/{status['branch']}:refs/remotes/origin/{status['branch']}"
+                fetch_res = self._run_git(["fetch", "origin", refspec], timeout=25)
                 if fetch_res.returncode != 0:
                     # Fallback to general fetch
-                    self._run_git(["fetch", "origin"], timeout=25)
+                    fetch_res = self._run_git(["fetch", "origin"], timeout=25)
+                    if fetch_res.returncode != 0:
+                        fetch_err = (fetch_res.stderr or fetch_res.stdout or "Could not reach GitHub.").strip()
+                        status["error"] = f"GitHub fetch failed: {fetch_err.splitlines()[-1]}"
 
             remote_ref = f"origin/{status['branch']}"
             rem_hash_res = self._run_git(["rev-parse", "--short", remote_ref], timeout=8)
